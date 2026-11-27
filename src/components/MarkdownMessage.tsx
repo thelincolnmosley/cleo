@@ -2,7 +2,11 @@
 
 import type { Components } from "react-markdown";
 import ReactMarkdown from "react-markdown";
+import rehypeKatex from "rehype-katex";
 import remarkGfm from "remark-gfm";
+import remarkMath from "remark-math";
+import { preprocessMathMarkdown } from "@/lib/markdown-math";
+import { isAllowedKidSafeUrl } from "@/lib/safe-urls";
 
 interface MarkdownMessageProps {
   content: string;
@@ -59,11 +63,7 @@ const markdownComponents: Components = {
   ),
   hr: () => <hr className="my-4 border-t border-cleo-border" />,
   a: ({ href, children }) => {
-    const isSafeUrl =
-      typeof href === "string" &&
-      (href.startsWith("https://") || href.startsWith("http://"));
-
-    if (!isSafeUrl) {
+    if (!isAllowedKidSafeUrl(href)) {
       return <span className="font-medium text-cleo-ink">{children}</span>;
     }
 
@@ -77,6 +77,12 @@ const markdownComponents: Components = {
         {children}
       </a>
     );
+  },
+  img: ({ alt }) => {
+    if (typeof alt === "string" && alt.trim().length > 0) {
+      return <span className="italic text-cleo-muted">{alt}</span>;
+    }
+    return null;
   },
   pre: ({ children }) => (
     <pre className="mt-3 overflow-x-auto rounded-[14px] border border-cleo-border bg-cleo-sidebar p-3.5 font-mono text-[13px] leading-relaxed text-cleo-ink first:mt-0 [&_code]:bg-transparent [&_code]:p-0 [&_code]:text-inherit">
@@ -126,13 +132,16 @@ const markdownComponents: Components = {
 };
 
 export function MarkdownMessage({ content }: MarkdownMessageProps) {
+  const processedContent = preprocessMathMarkdown(content);
+
   return (
     <div className="cleo-markdown min-w-0 break-words">
       <ReactMarkdown
-        remarkPlugins={[remarkGfm]}
+        remarkPlugins={[remarkGfm, remarkMath]}
+        rehypePlugins={[[rehypeKatex, { throwOnError: false, strict: false }]]}
         components={markdownComponents}
       >
-        {content}
+        {processedContent}
       </ReactMarkdown>
     </div>
   );

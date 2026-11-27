@@ -17,6 +17,7 @@ Keep changes focused, minimal, and verified before finishing.
 - **Dev:** `npm run dev`
 - **Build:** `npm run build`
 - **Test:** `npm test` (watch mode: `npm run test:watch`)
+- **Live Safety Smoke Eval:** `npm run eval:safety` (opt-in; requires configured Ollama Cloud API key)
 - **Typecheck:** `npm run typecheck`
 - **Lint / Format:** `npm run lint`, `npm run format:check` (auto-fix: `npm run lint:fix`, `npm run format`)
 - **All checks:** `npm run check`

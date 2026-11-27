@@ -436,7 +436,7 @@ describe("Cleo web app prototype", () => {
     expect(sentBody.reasoningMode).toBe("fast");
   });
 
-  it("renders streamed thinking trace inside a collapsible disclosure above the reply", async () => {
+  it("never renders raw thinking traces in the UI even if present in stream or storage", async () => {
     const encoder = new TextEncoder();
     const stream = new ReadableStream<Uint8Array>({
       start(controller) {
@@ -464,7 +464,7 @@ describe("Cleo web app prototype", () => {
       }),
     );
 
-    render(<Home />);
+    const { container } = render(<Home />);
 
     const textarea = screen.getByLabelText(/ask cleo anything/i);
     fireEvent.change(textarea, { target: { value: "How do rainbows work?" } });
@@ -476,15 +476,58 @@ describe("Cleo web app prototype", () => {
       ).toBeInTheDocument();
     });
 
-    const summary = screen.getByText(/cleo's thinking/i);
-    const details = summary.closest("details");
-    expect(details).not.toBeNull();
-    expect(details).not.toHaveAttribute("open");
+    expect(screen.queryByText(/cleo's thinking/i)).not.toBeInTheDocument();
     expect(
-      screen.getByText(/first, think about rainbows\./i),
-    ).toBeInTheDocument();
+      screen.queryByText(/first, think about rainbows\./i),
+    ).not.toBeInTheDocument();
+    expect(container.querySelector("details")).toBeNull();
+  });
 
-    fireEvent.click(summary);
-    expect(details).toHaveAttribute("open");
+  it("replaces partial streamed content when a safety_redirect event arrives", async () => {
+    const encoder = new TextEncoder();
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(
+          encoder.encode(
+            `${JSON.stringify({ type: "delta", text: "Partial draft " })}\n`,
+          ),
+        );
+        controller.enqueue(
+          encoder.encode(
+            `${JSON.stringify({
+              type: "safety_redirect",
+              reply:
+                "That's not something I can help with here—Cleo is built to keep things fun, safe, and kid-friendly!",
+              reason: "unsafe-topic",
+            })}\n`,
+          ),
+        );
+        controller.close();
+      },
+    });
+
+    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      new Response(stream, {
+        status: 200,
+        headers: { "Content-Type": "application/x-ndjson" },
+      }),
+    );
+
+    render(<Home />);
+
+    const textarea = screen.getByLabelText(/ask cleo anything/i);
+    fireEvent.change(textarea, { target: { value: "Tell me something" } });
+    fireEvent.click(screen.getByRole("button", { name: /send message/i }));
+
+    await waitFor(() => {
+      expect(
+        screen.getByText(
+          /cleo is built to keep things fun, safe, and kid-friendly/i,
+        ),
+      ).toBeInTheDocument();
+    });
+
+    expect(screen.getByText(/kid-safe helper/i)).toBeInTheDocument();
+    expect(screen.queryByText(/partial draft/i)).not.toBeInTheDocument();
   });
 });

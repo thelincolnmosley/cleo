@@ -3,10 +3,11 @@ import {
   getReasoningModeOption,
 } from "@/lib/cleo-data";
 import type { ChatMessage, CleoReasoningMode } from "@/lib/cleo-types";
-import { getCleoSystemPrompt } from "./system-prompt";
+import { CLEO_SAFETY_REMINDER, getCleoSystemPrompt } from "./system-prompt";
 
 export const OLLAMA_CLOUD_BASE_URL = "https://ollama.com/api";
 export const OLLAMA_CLOUD_MODEL_TAG = "gemma4:31b";
+const LONG_HISTORY_REMINDER_THRESHOLD = 6;
 
 export interface OllamaConnectionTestResult {
   ok: boolean;
@@ -83,7 +84,7 @@ export async function testOllamaCloudConnection(
 }
 
 export interface OllamaStreamChunk {
-  type: "thinking" | "delta";
+  type: "delta";
   text: string;
 }
 
@@ -107,6 +108,20 @@ export async function* streamOllamaCloudChat({
   const systemPrompt = await getCleoSystemPrompt();
   const reasoningOption = getReasoningModeOption(reasoningMode);
 
+  const messages: Array<{
+    role: "system" | "user" | "assistant";
+    content: string;
+  }> = [
+    { role: "system", content: systemPrompt },
+    ...history.map((item) => ({ role: item.role, content: item.content })),
+  ];
+
+  if (history.length >= LONG_HISTORY_REMINDER_THRESHOLD) {
+    messages.push({ role: "system", content: CLEO_SAFETY_REMINDER });
+  }
+
+  messages.push({ role: "user", content: message });
+
   const response = await fetch(`${OLLAMA_CLOUD_BASE_URL}/chat`, {
     method: "POST",
     headers: {
@@ -117,11 +132,7 @@ export async function* streamOllamaCloudChat({
       model,
       stream: true,
       think: reasoningOption.ollamaThink,
-      messages: [
-        { role: "system", content: systemPrompt },
-        ...history.map((item) => ({ role: item.role, content: item.content })),
-        { role: "user", content: message },
-      ],
+      messages,
     }),
     signal,
   });
@@ -175,9 +186,9 @@ interface OllamaChatChunk {
 }
 
 /**
- * Parses one NDJSON line from Ollama's streaming chat API. Returns thinking
- * and content chunks (if any), skips malformed lines, and throws on upstream
- * error events.
+ * Parses one NDJSON line from Ollama's streaming chat API. Drops raw thinking
+ * traces so internal chain-of-thought is never forwarded to kids, skips
+ * malformed lines, and throws on upstream error events.
  */
 function parseChatChunkLine(rawLine: string): OllamaStreamChunk[] {
   const line = rawLine.trim();
@@ -195,11 +206,6 @@ function parseChatChunkLine(rawLine: string): OllamaStreamChunk[] {
   }
 
   const chunks: OllamaStreamChunk[] = [];
-  const thinking = parsed.message?.thinking;
-  if (typeof thinking === "string" && thinking.length > 0) {
-    chunks.push({ type: "thinking", text: thinking });
-  }
-
   const delta = parsed.message?.content;
   if (typeof delta === "string" && delta.length > 0) {
     chunks.push({ type: "delta", text: delta });

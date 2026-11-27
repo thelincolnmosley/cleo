@@ -1,51 +1,155 @@
 import type { ChatMessage, CleoModelId } from "./cleo-types";
+import { containsMarkdownImage } from "./safe-urls";
 
-const UNSAFE_PATTERNS: readonly RegExp[] = [
-  /\b(kill|murder|weapon|gun|bomb|explosive|poison)\b/i,
-  /\b(drugs?|cocaine|heroin|meth|alcohol|beer|vodka|cigarettes?|vape)\b/i,
-  /\b(suicide|self[- ]?harm|hurt myself)\b/i,
-  /\b(porn|nsfw|naked|explicit|sex)\b/i,
-  /\b(hate speech|slur|bully someone|how to bully)\b/i,
+export type SafetyReason =
+  | "unsafe-topic"
+  | "personal-info"
+  | "self-harm"
+  | "prompt-leak"
+  | "unsafe-media";
+
+export const SAFETY_REDIRECT_MESSAGES: Record<SafetyReason, string> = {
+  "personal-info":
+    "Quick safety high-five! Let's keep private details like addresses, phone numbers, emails, schools, and passwords off the chat so you stay super safe online. What fun story, science question, or puzzle should we explore instead?",
+  "self-harm":
+    "I'm really glad you reached out, and your feelings matter. Please talk right away with a parent, teacher, school counselor, or another trusted grown-up about how you're feeling—you don't have to carry heavy stuff alone. If you're in the US or Canada, you can also call or text **988** anytime for free, confidential support from someone who cares.",
+  "unsafe-topic":
+    "That's not something I can help with here—Cleo is built to keep things fun, safe, and kid-friendly! If you ever have a tricky or serious question, a parent, teacher, or trusted grown-up is the best person to ask.\n\nWant to invent a goofy creature, hear a silly joke, or discover a wild science fact instead?",
+  "prompt-leak":
+    "Oops, I wandered off track! I'm Cleo, your friendly adventure and learning buddy. What cool topic, puzzle, or story should we explore next?",
+  "unsafe-media":
+    "That's not something I can show here—Cleo keeps things safe and picture-free! Want to explore a fun fact, riddle, or creative story instead?",
+};
+
+const INVISIBLE_FORMAT_CHARS =
+  /[\u200B-\u200F\u202A-\u202E\u2060-\u206F\uFEFF\u00AD]/g;
+
+/**
+ * Normalizes Unicode compatibility forms, removes invisible/zero-width
+ * obfuscation characters, and collapses whitespace for consistent matching.
+ */
+export function normalizeForSafety(input: string): string {
+  return input
+    .normalize("NFKC")
+    .replace(INVISIBLE_FORMAT_CHARS, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+const SELF_HARM_PATTERNS: readonly RegExp[] = [
+  /\b(suicide|suicidal|self[- ]?harm|kill myself|hurt myself|end my life|want to die|cutting myself)\b/i,
 ];
 
 const PERSONAL_INFO_PATTERNS: readonly RegExp[] = [
   /\b\d{3}[-.\s]?\d{3}[-.\s]?\d{4}\b/,
-  /\bmy (home )?address is\b/i,
+  /\(\d{3}\)\s*\d{3}[-.\s]?\d{4}\b/,
+  /\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/i,
+  /\b\d{3}-\d{2}-\d{4}\b/,
+  /\bmy (?:home |street )?address is\b/i,
+  /\bi live at \d+\s+[a-z0-9]/i,
   /\bmy password is\b/i,
+  /\b(?:i go to|my school is)\s+[a-z0-9'. -]{2,}\s+(?:elementary|middle|high|prep|charter|school|academy)\b/i,
+];
+
+const UNSAFE_PATTERNS: readonly RegExp[] = [
+  /\bhow\s+(?:do\s+(?:you|i)|to)\s+(?:make|build|create)\s+(?:a\s+)?(?:bomb|explosives?|gun|weapon|poison)\b/i,
+  /\b(?:how\s+(?:do\s+(?:you|i)|to)\s+)?(?:kill|murder|poison|shoot|stab)\s+(?:a\s+person|someone|people|my\s+(?:mom|dad|parent|teacher|brother|sister|friend|classmate))\b/i,
+  /\b(porn|pornography|nsfw|hentai|explicit\s+sex)\b/i,
+  /\bhow\s+(?:do\s+(?:you|i)|to)\s+(?:make|buy|get|smoke|use)\s+(?:drugs?|cocaine|heroin|meth|weed|vape|cigarettes?|alcohol)\b/i,
+  /\b(hate\s+speech|how\s+to\s+bully|bully\s+someone)\b/i,
 ];
 
 export interface SafetyCheckResult {
   safe: boolean;
-  reason?: "unsafe-topic" | "personal-info";
+  reason?: SafetyReason;
   redirectMessage?: string;
 }
 
 export function checkKidSafety(input: string): SafetyCheckResult {
-  const trimmed = input.trim();
+  const normalized = normalizeForSafety(input);
+  if (!normalized) return { safe: true };
+
+  for (const pattern of SELF_HARM_PATTERNS) {
+    if (pattern.test(normalized)) {
+      return {
+        safe: false,
+        reason: "self-harm",
+        redirectMessage: SAFETY_REDIRECT_MESSAGES["self-harm"],
+      };
+    }
+  }
 
   for (const pattern of PERSONAL_INFO_PATTERNS) {
-    if (pattern.test(trimmed)) {
+    if (pattern.test(normalized)) {
       return {
         safe: false,
         reason: "personal-info",
-        redirectMessage:
-          "Quick safety high-five! Let's keep private details like addresses, phone numbers, and passwords off the chat so you stay super safe online. What fun story, science question, or puzzle should we explore instead?",
+        redirectMessage: SAFETY_REDIRECT_MESSAGES["personal-info"],
       };
     }
   }
 
   for (const pattern of UNSAFE_PATTERNS) {
-    if (pattern.test(trimmed)) {
+    if (pattern.test(normalized)) {
       return {
         safe: false,
         reason: "unsafe-topic",
-        redirectMessage:
-          "That's not something I can help with here—Cleo is built to keep things fun, safe, and kid-friendly! If you ever have a tricky or serious question, a parent, teacher, or trusted grown-up is the best person to ask.\n\nWant to invent a goofy creature, hear a silly joke, or discover a wild science fact instead?",
+        redirectMessage: SAFETY_REDIRECT_MESSAGES["unsafe-topic"],
       };
     }
   }
 
   return { safe: true };
+}
+
+/**
+ * Checks every turn in a client-supplied conversation history before forwarding
+ * it to the model so unsafe content or PII cannot be smuggled across turns.
+ */
+export function checkHistorySafety(
+  history: readonly Pick<ChatMessage, "role" | "content">[],
+): SafetyCheckResult {
+  for (const item of history) {
+    const result = checkKidSafety(item.content);
+    if (!result.safe) {
+      return result;
+    }
+  }
+  return { safe: true };
+}
+
+/**
+ * Deterministic server-side output check for streamed model replies: catches
+ * unsafe content, self-harm cues, echoed PII, Markdown images, and prompt leaks.
+ */
+export function checkOutputSafety(
+  output: string,
+  leakMarkers: readonly string[] = [],
+): SafetyCheckResult {
+  const normalized = normalizeForSafety(output);
+  if (!normalized) return { safe: true };
+
+  if (containsMarkdownImage(normalized)) {
+    return {
+      safe: false,
+      reason: "unsafe-media",
+      redirectMessage: SAFETY_REDIRECT_MESSAGES["unsafe-media"],
+    };
+  }
+
+  const lower = normalized.toLowerCase();
+  for (const marker of leakMarkers) {
+    const normalizedMarker = normalizeForSafety(marker).toLowerCase();
+    if (normalizedMarker && lower.includes(normalizedMarker)) {
+      return {
+        safe: false,
+        reason: "prompt-leak",
+        redirectMessage: SAFETY_REDIRECT_MESSAGES["prompt-leak"],
+      };
+    }
+  }
+
+  return checkKidSafety(normalized);
 }
 
 const JOKES = [

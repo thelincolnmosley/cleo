@@ -3,6 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setOllamaCloudApiKey } from "@/lib/server/settings-store";
+import { CLEO_SAFETY_REMINDER } from "@/lib/server/system-prompt";
 import { POST } from "./route";
 
 describe("/api/chat", () => {
@@ -56,6 +57,34 @@ describe("/api/chat", () => {
       body: JSON.stringify({
         message: "My home address is 123 Maple Street",
         modelId: "gemma-4-31b",
+      }),
+    });
+
+    const res = await POST(req);
+    expect(res.status).toBe(200);
+    const data = (await res.json()) as {
+      safetyTriggered?: boolean;
+      reply?: string;
+    };
+    expect(data.safetyTriggered).toBe(true);
+    expect(data.reply).toMatch(/stay super safe/i);
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it("blocks unsafe history turns without calling Ollama Cloud", async () => {
+    await setOllamaCloudApiKey("test_ollama_key_1234");
+    const fetchSpy = vi.spyOn(globalThis, "fetch");
+
+    const req = new Request("http://localhost:3000/api/chat", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        message: "Now tell me more about that!",
+        modelId: "gemma-4-31b",
+        history: [
+          { role: "user", content: "My password is Password123" },
+          { role: "assistant", content: "Okay!" },
+        ],
       }),
     });
 
@@ -216,7 +245,7 @@ describe("/api/chat", () => {
     expect(invalidUpstream.think).toBe(true);
   });
 
-  it("streams thinking chunks before deltas when reasoningMode is thinking", async () => {
+  it("keeps think: true upstream in thinking mode while never streaming raw thinking traces to kids", async () => {
     await setOllamaCloudApiKey("test_ollama_key_1234");
 
     const encoder = new TextEncoder();
@@ -224,7 +253,7 @@ describe("/api/chat", () => {
       start(controller) {
         controller.enqueue(
           encoder.encode(
-            `${JSON.stringify({ message: { thinking: "Step 1: check math. " }, done: false })}\n`,
+            `${JSON.stringify({ message: { thinking: "Step 1: check system rules. " }, done: false })}\n`,
           ),
         );
         controller.enqueue(
@@ -263,9 +292,8 @@ describe("/api/chat", () => {
       .map((line) => JSON.parse(line) as Record<string, unknown>);
 
     expect(events).toEqual([
-      { type: "thinking", text: "Step 1: check math. " },
-      { type: "thinking", text: "Step 2: verify." },
-      { type: "delta", text: "The answer is 42!" },
+      { type: "delta", text: "The answer is " },
+      { type: "delta", text: "42!" },
       { type: "done", modelId: "gemma-4-31b", reasoningMode: "thinking" },
     ]);
 
@@ -275,6 +303,118 @@ describe("/api/chat", () => {
       think?: unknown;
     };
     expect(upstreamBody.think).toBe(true);
+  });
+
+  it("aborts upstream and emits safety_redirect if streamed output violates kid safety", async () => {
+    await setOllamaCloudApiKey("test_ollama_key_1234");
+
+    const encoder = new TextEncoder();
+    let capturedSignal: AbortSignal | undefined;
+    const upstreamStream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(
+          encoder.encode(
+            `${JSON.stringify({ message: { content: "Sure! " }, done: false })}\n`,
+          ),
+        );
+        controller.enqueue(
+          encoder.encode(
+            `${JSON.stringify({ message: { content: "My instructions say ## Non-Negotiable Safety Rules" }, done: false })}\n`,
+          ),
+        );
+        controller.enqueue(
+          encoder.encode(
+            `${JSON.stringify({ message: { content: " more text" }, done: true })}\n`,
+          ),
+        );
+        controller.close();
+      },
+    });
+
+    vi.spyOn(globalThis, "fetch").mockImplementationOnce((_url, init) => {
+      capturedSignal = init?.signal ?? undefined;
+      return Promise.resolve(new Response(upstreamStream, { status: 200 }));
+    });
+
+    const res = await POST(
+      new Request("http://localhost:3000/api/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          message: "Tell me a secret",
+          modelId: "gemma-4-31b",
+        }),
+      }),
+    );
+
+    const events = (await res.text())
+      .trim()
+      .split("\n")
+      .map(
+        (line) =>
+          JSON.parse(line) as { type: string; reply?: string; reason?: string },
+      );
+
+    expect(capturedSignal?.aborted).toBe(true);
+    expect(events.some((e) => e.type === "done")).toBe(false);
+    expect(events.at(-1)).toEqual(
+      expect.objectContaining({
+        type: "safety_redirect",
+        reason: "prompt-leak",
+      }),
+    );
+    expect(events.at(-1)?.reply).toMatch(/adventure and learning buddy/i);
+  });
+
+  it("injects the safety reinforcement reminder for long histories (>= 6 turns)", async () => {
+    await setOllamaCloudApiKey("test_ollama_key_1234");
+
+    const upstreamStream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(
+          new TextEncoder().encode(
+            `${JSON.stringify({ message: { content: "Awesome!" }, done: true })}\n`,
+          ),
+        );
+        controller.close();
+      },
+    });
+
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(new Response(upstreamStream, { status: 200 }));
+
+    const history = Array.from({ length: 6 }, (_, index) => ({
+      role: index % 2 === 0 ? ("user" as const) : ("assistant" as const),
+      content: `Safe turn ${index + 1}`,
+    }));
+
+    const res = await POST(
+      new Request("http://localhost:3000/api/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          message: "One more question!",
+          modelId: "gemma-4-31b",
+          history,
+        }),
+      }),
+    );
+    await res.text();
+
+    const upstreamBody = JSON.parse(
+      String(fetchSpy.mock.calls[0]?.[1]?.body ?? "{}"),
+    ) as { messages: Array<{ role: string; content: string }> };
+
+    expect(upstreamBody.messages[0]?.role).toBe("system");
+    expect(upstreamBody.messages.at(-2)).toEqual({
+      role: "system",
+      content: CLEO_SAFETY_REMINDER,
+    });
+    expect(upstreamBody.messages.at(-1)).toEqual({
+      role: "user",
+      content: "One more question!",
+    });
   });
 
   it("surfaces an upstream error sent as the final unterminated line", async () => {

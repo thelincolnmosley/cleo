@@ -32,7 +32,6 @@ import { MarkdownMessage } from "./MarkdownMessage";
 import { ModelSelector } from "./ModelSelector";
 import { ReasoningSelector } from "./ReasoningSelector";
 import { ThemeToggle } from "./ThemeToggle";
-import { ThinkingBlock } from "./ThinkingBlock";
 
 const STORAGE_KEY = "cleo-prototype-threads-v1";
 const MAX_MESSAGE_CHARS = 1000;
@@ -119,9 +118,6 @@ export function CleoChatApp() {
   const [draft, setDraft] = useState("");
   const [isSending, setIsSending] = useState(false);
   const [isThinking, setIsThinking] = useState(false);
-  const [streamingAssistantId, setStreamingAssistantId] = useState<
-    string | null
-  >(null);
   const [errorBanner, setErrorBanner] = useState<{
     message: string;
     needsSettings?: boolean;
@@ -283,7 +279,6 @@ export function CleoChatApp() {
       activeRequestRef.current = null;
       setIsSending(false);
       setIsThinking(false);
-      setStreamingAssistantId(null);
     }
 
     const deletedIndex = threads.findIndex((t) => t.id === threadId);
@@ -411,26 +406,19 @@ export function CleoChatApp() {
         const createdAt = new Date().toISOString();
         let hasInsertedAssistant = false;
         let hasReceivedContent = false;
-        let hasReceivedThinking = false;
         let receivedError = false;
 
-        const appendChunk = (kind: "thinking" | "delta", chunkText: string) => {
+        const appendDelta = (chunkText: string) => {
           if (!chunkText || controller.signal.aborted) return;
-          if (kind === "thinking") {
-            hasReceivedThinking = true;
-          } else {
-            hasReceivedContent = true;
-          }
+          hasReceivedContent = true;
 
           if (!hasInsertedAssistant) {
             hasInsertedAssistant = true;
             setIsThinking(false);
-            setStreamingAssistantId(assistantId);
             const initialAssistant: ChatMessage = {
               id: assistantId,
               role: "assistant",
-              content: kind === "delta" ? chunkText : "",
-              thinking: kind === "thinking" ? chunkText : undefined,
+              content: chunkText,
               reasoningMode,
               createdAt,
             };
@@ -456,12 +444,58 @@ export function CleoChatApp() {
                     updatedAt: new Date().toISOString(),
                     messages: thread.messages.map((msg) =>
                       msg.id === assistantId
-                        ? kind === "thinking"
-                          ? {
-                              ...msg,
-                              thinking: (msg.thinking ?? "") + chunkText,
-                            }
-                          : { ...msg, content: msg.content + chunkText }
+                        ? { ...msg, content: msg.content + chunkText }
+                        : msg,
+                    ),
+                  }
+                : thread,
+            ),
+          );
+        };
+
+        const applySafetyRedirect = (replyText: string) => {
+          if (!replyText || controller.signal.aborted) return;
+          hasReceivedContent = true;
+          setIsThinking(false);
+
+          if (!hasInsertedAssistant) {
+            hasInsertedAssistant = true;
+            const redirectMessage: ChatMessage = {
+              id: assistantId,
+              role: "assistant",
+              content: replyText,
+              safetyRedirect: true,
+              reasoningMode,
+              createdAt,
+            };
+            setThreads((prev) =>
+              prev.map((thread) =>
+                thread.id === targetThreadId
+                  ? {
+                      ...thread,
+                      updatedAt: createdAt,
+                      messages: [...thread.messages, redirectMessage],
+                    }
+                  : thread,
+              ),
+            );
+            return;
+          }
+
+          setThreads((prev) =>
+            prev.map((thread) =>
+              thread.id === targetThreadId
+                ? {
+                    ...thread,
+                    updatedAt: new Date().toISOString(),
+                    messages: thread.messages.map((msg) =>
+                      msg.id === assistantId
+                        ? {
+                            ...msg,
+                            content: replyText,
+                            safetyRedirect: true,
+                            thinking: undefined,
+                          }
                         : msg,
                     ),
                   }
@@ -477,16 +511,24 @@ export function CleoChatApp() {
         const processLine = (rawLine: string) => {
           const line = rawLine.trim();
           if (!line || controller.signal.aborted) return;
-          let event: { type?: string; text?: string; message?: string };
+          let event: {
+            type?: string;
+            text?: string;
+            reply?: string;
+            message?: string;
+          };
           try {
             event = JSON.parse(line) as typeof event;
           } catch {
             return; // Skip malformed lines instead of aborting the reply
           }
-          if (event.type === "thinking" && typeof event.text === "string") {
-            appendChunk("thinking", event.text);
-          } else if (event.type === "delta" && typeof event.text === "string") {
-            appendChunk("delta", event.text);
+          if (event.type === "delta" && typeof event.text === "string") {
+            appendDelta(event.text);
+          } else if (
+            event.type === "safety_redirect" &&
+            typeof event.reply === "string"
+          ) {
+            applySafetyRedirect(event.reply);
           } else if (event.type === "error") {
             receivedError = true;
             setErrorBanner({
@@ -518,7 +560,7 @@ export function CleoChatApp() {
 
         if (controller.signal.aborted) return;
 
-        if (!hasReceivedContent && !hasReceivedThinking && !receivedError) {
+        if (!hasReceivedContent && !receivedError) {
           setErrorBanner({
             message:
               "Cleo got an empty reply from Ollama Cloud. Try sending that again!",
@@ -569,7 +611,6 @@ export function CleoChatApp() {
         activeRequestRef.current = null;
         setIsSending(false);
         setIsThinking(false);
-        setStreamingAssistantId(null);
       }
     }
   };
@@ -831,18 +872,10 @@ export function CleoChatApp() {
                   );
                 }
 
-                const isStreamingThinking =
-                  streamingAssistantId === message.id &&
-                  message.content.length === 0 &&
-                  Boolean(message.thinking);
-
                 return (
                   <div key={message.id} className="flex items-start gap-3.5">
                     <div className="mt-0.5 shrink-0">
-                      <CleoMascot
-                        size="sm"
-                        mood={isStreamingThinking ? "thinking" : "idle"}
-                      />
+                      <CleoMascot size="sm" mood="idle" />
                     </div>
 
                     <div
@@ -857,12 +890,6 @@ export function CleoChatApp() {
                           <ShieldCheckIcon className="h-3 w-3" />
                           Kid-Safe Helper
                         </p>
-                      )}
-                      {message.thinking && (
-                        <ThinkingBlock
-                          thinking={message.thinking}
-                          isStreaming={isStreamingThinking}
-                        />
                       )}
                       {message.content.length > 0 && (
                         <MarkdownMessage content={message.content} />
