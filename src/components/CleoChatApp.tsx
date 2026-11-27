@@ -1,0 +1,788 @@
+"use client";
+
+import Link from "next/link";
+import { useEffect, useRef, useState } from "react";
+import {
+  INITIAL_THREADS,
+  QUICK_IDEAS,
+  STARTER_PROMPTS,
+  USER_PROFILE,
+} from "@/lib/cleo-data";
+import type { ChatMessage, ChatThread, CleoModelId } from "@/lib/cleo-types";
+import { CleoMascot } from "./CleoMascot";
+import {
+  FourPointStarIcon,
+  LockIcon,
+  MicIcon,
+  PlusIcon,
+  SendArrowIcon,
+  ShieldCheckIcon,
+  SidebarIcon,
+} from "./Icons";
+import { MarkdownMessage } from "./MarkdownMessage";
+import { ModelSelector } from "./ModelSelector";
+
+const STORAGE_KEY = "cleo-prototype-threads-v1";
+const MAX_MESSAGE_CHARS = 1000;
+
+let idCounter = 0;
+// Include a timestamp so IDs stay unique across reloads (persisted threads
+// would otherwise collide with a counter that restarts at 0).
+function nextId(prefix: string): string {
+  idCounter += 1;
+  return `${prefix}-${Date.now().toString(36)}-${idCounter}`;
+}
+
+function createInitialDraftThread(modelId: CleoModelId): ChatThread {
+  return {
+    id: "draft-initial",
+    title: "New chat",
+    modelId,
+    messages: [],
+    updatedAt: "2026-11-27T02:00:00.000Z",
+  };
+}
+
+function createDraftThread(modelId: CleoModelId): ChatThread {
+  return {
+    id: nextId("draft"),
+    title: "New chat",
+    modelId,
+    messages: [],
+    updatedAt: new Date().toISOString(),
+  };
+}
+
+function summarizeTitle(message: string): string {
+  const cleaned = message.trim().replace(/\s+/g, " ");
+  if (cleaned.length <= 36) return cleaned;
+  return `${cleaned.slice(0, 35).trimEnd()}…`;
+}
+
+interface SpeechRecognitionAlternativeLike {
+  transcript: string;
+}
+
+interface SpeechRecognitionResultLike {
+  [index: number]: SpeechRecognitionAlternativeLike;
+}
+
+interface SpeechRecognitionEventLike {
+  results: {
+    [index: number]: SpeechRecognitionResultLike;
+  };
+}
+
+interface SpeechRecognitionLike {
+  lang: string;
+  interimResults: boolean;
+  maxAlternatives: number;
+  onresult: ((event: SpeechRecognitionEventLike) => void) | null;
+  onerror: (() => void) | null;
+  onend: (() => void) | null;
+  start: () => void;
+  stop: () => void;
+}
+
+type SpeechRecognitionCtor = new () => SpeechRecognitionLike;
+
+export function CleoChatApp() {
+  const [modelId, setModelId] = useState<CleoModelId>("gemma-4-31b");
+  const [threads, setThreads] = useState<ChatThread[]>(() => [
+    createInitialDraftThread("gemma-4-31b"),
+    ...INITIAL_THREADS,
+  ]);
+  const [activeThreadId, setActiveThreadId] = useState<string>("draft-initial");
+  const [draft, setDraft] = useState("");
+  const [isSending, setIsSending] = useState(false);
+  const [isThinking, setIsThinking] = useState(false);
+  const [errorBanner, setErrorBanner] = useState<{
+    message: string;
+    needsSettings?: boolean;
+  } | null>(null);
+  const [showQuickIdeas, setShowQuickIdeas] = useState(false);
+  const [isListening, setIsListening] = useState(false);
+  const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
+
+  const formRef = useRef<HTMLFormElement>(null);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const messagesEndRef = useRef<HTMLDivElement>(null);
+  const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
+  const hasHydratedRef = useRef(false);
+
+  // Hydrate saved threads from localStorage after mount (SSR-safe)
+  useEffect(() => {
+    let cancelled = false;
+    void Promise.resolve().then(() => {
+      if (cancelled) return;
+      hasHydratedRef.current = true;
+      try {
+        const saved = window.localStorage.getItem(STORAGE_KEY);
+        if (!saved) return;
+        const parsed = JSON.parse(saved) as ChatThread[];
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          const normalized = parsed.map((thread) => ({
+            ...thread,
+            modelId: "gemma-4-31b" as CleoModelId,
+          }));
+          setThreads(normalized);
+          setActiveThreadId(normalized[0].id);
+          setModelId("gemma-4-31b");
+        }
+      } catch {
+        // Ignore storage read errors in restricted environments
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // Persist threads on change
+  useEffect(() => {
+    if (!hasHydratedRef.current) return;
+    try {
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(threads));
+    } catch {
+      // Ignore storage write errors
+    }
+  }, [threads]);
+
+  // Stop any active voice capture when leaving the page
+  useEffect(() => {
+    return () => {
+      recognitionRef.current?.stop();
+    };
+  }, []);
+
+  const activeThread =
+    threads.find((thread) => thread.id === activeThreadId) ?? threads[0];
+
+  useEffect(() => {
+    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+  }, [activeThread?.messages.length, isThinking]);
+
+  const handleModelChange = (nextModel: CleoModelId) => {
+    setModelId(nextModel);
+    setThreads((prev) =>
+      prev.map((thread) =>
+        thread.id === activeThread.id
+          ? { ...thread, modelId: nextModel }
+          : thread,
+      ),
+    );
+  };
+
+  const handleNewChat = () => {
+    setErrorBanner(null);
+    setShowQuickIdeas(false);
+    setMobileSidebarOpen(false);
+
+    // Reuse an existing empty draft at the top if present
+    const existingEmpty = threads.find((t) => t.messages.length === 0);
+    if (existingEmpty) {
+      setActiveThreadId(existingEmpty.id);
+      textareaRef.current?.focus();
+      return;
+    }
+
+    const nextDraft = createDraftThread(modelId);
+    setThreads((prev) => [nextDraft, ...prev]);
+    setActiveThreadId(nextDraft.id);
+    setDraft("");
+    textareaRef.current?.focus();
+  };
+
+  const handleSelectThread = (threadId: string) => {
+    const target = threads.find((t) => t.id === threadId);
+    if (!target) return;
+    setActiveThreadId(target.id);
+    setModelId(target.modelId);
+    setErrorBanner(null);
+    setShowQuickIdeas(false);
+    setMobileSidebarOpen(false);
+  };
+
+  const sendMessage = async (rawText: string) => {
+    const trimmed = rawText.trim();
+    if (!trimmed || isSending) return;
+
+    setErrorBanner(null);
+    setShowQuickIdeas(false);
+    setDraft("");
+
+    const targetThreadId = activeThread.id;
+    const isFirstMessage = activeThread.messages.length === 0;
+    const nowIso = new Date().toISOString();
+
+    const userMessage: ChatMessage = {
+      id: nextId("user"),
+      role: "user",
+      content: trimmed,
+      createdAt: nowIso,
+    };
+
+    const historyPayload = activeThread.messages.map((m) => ({
+      role: m.role,
+      content: m.content,
+    }));
+
+    setThreads((prev) =>
+      prev.map((thread) =>
+        thread.id === targetThreadId
+          ? {
+              ...thread,
+              title: isFirstMessage ? summarizeTitle(trimmed) : thread.title,
+              modelId,
+              updatedAt: nowIso,
+              messages: [...thread.messages, userMessage],
+            }
+          : thread,
+      ),
+    );
+
+    setIsSending(true);
+    setIsThinking(true);
+
+    try {
+      const response = await fetch("/api/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          message: trimmed,
+          modelId,
+          history: historyPayload,
+        }),
+      });
+
+      const contentType = response.headers?.get("content-type") ?? "";
+
+      if (!response.ok) {
+        const errData = (await response.json().catch(() => null)) as {
+          error?: string;
+          errorCode?: string;
+        } | null;
+
+        if (errData?.errorCode === "OLLAMA_NOT_CONFIGURED") {
+          setErrorBanner({
+            message:
+              errData.error ?? "Ask a parent to connect Cleo in Settings.",
+            needsSettings: true,
+          });
+          return;
+        }
+
+        setErrorBanner({
+          message:
+            errData?.error ??
+            "Oops! Cleo couldn't reach its thinking cap right now. Try sending that again!",
+        });
+        return;
+      }
+
+      if (contentType.includes("application/x-ndjson") && response.body) {
+        const assistantId = nextId("cleo");
+        const createdAt = new Date().toISOString();
+        let hasInsertedAssistant = false;
+        let receivedError = false;
+
+        const appendDelta = (deltaText: string) => {
+          if (!deltaText) return;
+          if (!hasInsertedAssistant) {
+            hasInsertedAssistant = true;
+            setIsThinking(false);
+            const initialAssistant: ChatMessage = {
+              id: assistantId,
+              role: "assistant",
+              content: deltaText,
+              createdAt,
+            };
+            setThreads((prev) =>
+              prev.map((thread) =>
+                thread.id === targetThreadId
+                  ? {
+                      ...thread,
+                      updatedAt: createdAt,
+                      messages: [...thread.messages, initialAssistant],
+                    }
+                  : thread,
+              ),
+            );
+            return;
+          }
+
+          setThreads((prev) =>
+            prev.map((thread) =>
+              thread.id === targetThreadId
+                ? {
+                    ...thread,
+                    updatedAt: new Date().toISOString(),
+                    messages: thread.messages.map((msg) =>
+                      msg.id === assistantId
+                        ? { ...msg, content: msg.content + deltaText }
+                        : msg,
+                    ),
+                  }
+                : thread,
+            ),
+          );
+        };
+
+        const reader = response.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = "";
+
+        const processLine = (rawLine: string) => {
+          const line = rawLine.trim();
+          if (!line) return;
+          let event: { type?: string; text?: string; message?: string };
+          try {
+            event = JSON.parse(line) as typeof event;
+          } catch {
+            return; // Skip malformed lines instead of aborting the reply
+          }
+          if (event.type === "delta" && typeof event.text === "string") {
+            appendDelta(event.text);
+          } else if (event.type === "error") {
+            receivedError = true;
+            setErrorBanner({
+              message:
+                event.message ??
+                "Oops! Cleo couldn't reach Ollama Cloud right now. Try sending that again!",
+            });
+          }
+        };
+
+        try {
+          while (true) {
+            const { value, done } = await reader.read();
+            if (done) break;
+            buffer += decoder.decode(value, { stream: true });
+            const lines = buffer.split("\n");
+            buffer = lines.pop() ?? "";
+            for (const line of lines) {
+              processLine(line);
+            }
+          }
+          buffer += decoder.decode();
+          if (buffer.trim()) {
+            processLine(buffer);
+          }
+        } finally {
+          reader.releaseLock();
+        }
+
+        if (!hasInsertedAssistant && !receivedError) {
+          setErrorBanner({
+            message:
+              "Cleo got an empty reply from Ollama Cloud. Try sending that again!",
+          });
+        }
+        return;
+      }
+
+      const data = (await response.json()) as {
+        reply: string;
+        safetyTriggered?: boolean;
+      };
+
+      const assistantMessage: ChatMessage = {
+        id: nextId("cleo"),
+        role: "assistant",
+        content: data.reply,
+        createdAt: new Date().toISOString(),
+        safetyRedirect: Boolean(data.safetyTriggered),
+      };
+
+      setThreads((prev) =>
+        prev.map((thread) =>
+          thread.id === targetThreadId
+            ? {
+                ...thread,
+                updatedAt: assistantMessage.createdAt,
+                messages: [...thread.messages, assistantMessage],
+              }
+            : thread,
+        ),
+      );
+    } catch {
+      setErrorBanner({
+        message:
+          "Oops! Cleo couldn't reach its thinking cap right now. Try sending that again!",
+      });
+    } finally {
+      setIsSending(false);
+      setIsThinking(false);
+    }
+  };
+
+  const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    void sendMessage(draft);
+  };
+
+  const handleTextareaKeyDown = (
+    event: React.KeyboardEvent<HTMLTextAreaElement>,
+  ) => {
+    if (event.key === "Enter" && !event.shiftKey) {
+      event.preventDefault();
+      // IME-safe enter-to-submit with Safari keyCode 229 fallback
+      if (event.nativeEvent.isComposing || event.keyCode === 229) {
+        return;
+      }
+      formRef.current?.requestSubmit();
+    }
+  };
+
+  const handleVoiceToggle = () => {
+    if (isListening && recognitionRef.current) {
+      recognitionRef.current.stop();
+      setIsListening(false);
+      return;
+    }
+
+    const win = window as unknown as {
+      SpeechRecognition?: SpeechRecognitionCtor;
+      webkitSpeechRecognition?: SpeechRecognitionCtor;
+    };
+    const SpeechRecognitionAPI =
+      win.SpeechRecognition ?? win.webkitSpeechRecognition;
+
+    if (!SpeechRecognitionAPI) {
+      setErrorBanner({
+        message:
+          "Voice typing isn't available in this browser yet—type your idea to Cleo below!",
+      });
+      return;
+    }
+
+    setErrorBanner(null);
+    const recognition = new SpeechRecognitionAPI();
+    recognition.lang = "en-US";
+    recognition.interimResults = false;
+    recognition.maxAlternatives = 1;
+
+    recognition.onresult = (event) => {
+      const transcript = event.results[0]?.[0]?.transcript ?? "";
+      if (transcript) {
+        setDraft((prev) => (prev ? `${prev} ${transcript}` : transcript));
+      }
+    };
+    recognition.onerror = () => {
+      setIsListening(false);
+    };
+    recognition.onend = () => {
+      setIsListening(false);
+    };
+
+    recognitionRef.current = recognition;
+    setIsListening(true);
+    recognition.start();
+  };
+
+  const isEmptyChat = activeThread.messages.length === 0;
+
+  return (
+    <div className="flex h-dvh w-full overflow-hidden bg-[#fcfdff] text-[#0f172a]">
+      {/* Mobile sidebar backdrop */}
+      {mobileSidebarOpen && (
+        <button
+          type="button"
+          aria-label="Close sidebar"
+          onClick={() => setMobileSidebarOpen(false)}
+          className="fixed inset-0 z-30 bg-[#0f172a]/20 backdrop-blur-[1px] md:hidden"
+        />
+      )}
+
+      {/* Left Sidebar (260px) */}
+      <aside
+        aria-label="Chat history"
+        className={`fixed inset-y-0 left-0 z-40 flex w-[260px] shrink-0 flex-col border-r border-[#e1eaf6] bg-[#f6f9fd] transition-transform duration-200 md:static md:translate-x-0 ${
+          mobileSidebarOpen ? "translate-x-0" : "-translate-x-full"
+        }`}
+      >
+        <div className="p-4">
+          <button
+            type="button"
+            onClick={handleNewChat}
+            className="flex h-10 w-full cursor-pointer items-center gap-2.5 rounded-[12px] border border-[#e1eaf6] bg-white px-3.5 text-[13px] font-semibold text-[#0f172a] transition-colors hover:border-[#3b82f6]/40 hover:bg-[#eff6ff]/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3b82f6]"
+          >
+            <PlusIcon className="h-3 w-3 shrink-0 text-[#0f172a]" />
+            <span>New chat</span>
+          </button>
+        </div>
+
+        <nav
+          aria-label="Recent chats"
+          className="flex-1 overflow-y-auto px-4 pb-4"
+        >
+          <p className="mb-2.5 px-2 text-[11px] font-semibold text-[#52637a]">
+            Recent chats
+          </p>
+          <ul className="space-y-1">
+            {threads.map((thread) => {
+              const isActive = thread.id === activeThread.id;
+              return (
+                <li key={thread.id}>
+                  <button
+                    type="button"
+                    onClick={() => handleSelectThread(thread.id)}
+                    aria-current={isActive ? "page" : undefined}
+                    className={`flex h-9 w-full cursor-pointer items-center rounded-[10px] px-3 text-left text-[13px] transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#3b82f6] ${
+                      isActive
+                        ? "bg-[#edf3fb] font-medium text-[#0f172a]"
+                        : "font-normal text-[#0f172a] hover:bg-[#edf3fb]/60"
+                    }`}
+                  >
+                    <span className="truncate">{thread.title}</span>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </nav>
+
+        {/* Bottom Kid Profile & Parent Settings */}
+        <div className="mx-4 border-t border-[#e1eaf6] py-4">
+          <div className="flex items-center justify-between gap-2 px-1">
+            <div className="flex min-w-0 items-center gap-3">
+              <div
+                className="flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-full bg-[#3b82f6] font-display text-[13px] font-bold text-white"
+                aria-hidden="true"
+              >
+                {USER_PROFILE.initial}
+              </div>
+              <div className="min-w-0">
+                <p className="truncate text-[13px] leading-tight font-semibold text-[#0f172a]">
+                  {USER_PROFILE.name}, Age {USER_PROFILE.age}
+                </p>
+                <p className="mt-0.5 flex items-center gap-1 text-[11px] text-[#52637a]">
+                  <ShieldCheckIcon className="h-3 w-3 shrink-0 text-[#3b82f6]" />
+                  <span>{USER_PROFILE.safetyLabel}</span>
+                </p>
+              </div>
+            </div>
+
+            <Link
+              href="/settings"
+              aria-label="Parent Settings"
+              title="Parent Settings"
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[10px] text-[#52637a] transition-colors hover:bg-[#edf3fb] hover:text-[#0f172a] focus-visible:outline-2 focus-visible:outline-[#3b82f6]"
+            >
+              <LockIcon className="h-4 w-4" />
+            </Link>
+          </div>
+        </div>
+      </aside>
+
+      {/* Main Canvas */}
+      <div className="flex min-w-0 flex-1 flex-col bg-[#fcfdff]">
+        {/* Top Bar */}
+        <header className="flex shrink-0 items-center justify-between px-4 py-3.5 md:px-6">
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setMobileSidebarOpen((prev) => !prev)}
+              aria-label="Toggle chat sidebar"
+              className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-xl text-[#52637a] transition-colors hover:bg-[#edf3fb] hover:text-[#0f172a] focus-visible:outline-2 focus-visible:outline-[#3b82f6] md:hidden"
+            >
+              <SidebarIcon className="h-4 w-4" />
+            </button>
+            <ModelSelector value={modelId} onChange={handleModelChange} />
+          </div>
+        </header>
+
+        {/* Main Scroll Area */}
+        <main className="flex flex-1 flex-col overflow-y-auto px-4 md:px-8">
+          {isEmptyChat ? (
+            <div className="mx-auto my-auto flex w-full max-w-[616px] flex-col items-center py-8 text-center">
+              <CleoMascot size="lg" mood="idle" />
+
+              <h1 className="mt-5 font-display text-[28px] leading-tight font-bold tracking-[-0.5px] text-[#0f172a]">
+                Ready to explore, {USER_PROFILE.name}?
+              </h1>
+              <p className="mt-2 text-[14px] text-[#52637a]">
+                Pick an idea below or tell Cleo your own.
+              </p>
+
+              {/* 2x2 Starter Prompt Grid */}
+              <div className="mt-8 grid w-full grid-cols-1 gap-4 sm:grid-cols-2">
+                {STARTER_PROMPTS.map((starter) => (
+                  <button
+                    key={starter.id}
+                    type="button"
+                    onClick={() => void sendMessage(starter.label)}
+                    className="group flex h-[58px] w-full cursor-pointer items-center gap-3 rounded-[14px] border border-[#e1eaf6] bg-white px-3.5 text-left transition-all hover:border-[#3b82f6]/50 hover:shadow-[0_4px_14px_-4px_rgba(59,130,246,0.16)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3b82f6]"
+                  >
+                    <span className="flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-[8px] bg-[#eff6ff] text-[#3b82f6] transition-transform duration-150 group-hover:scale-105">
+                      <FourPointStarIcon className="h-3.5 w-3.5" />
+                    </span>
+                    <span className="truncate text-[13px] font-medium text-[#0f172a]">
+                      {starter.label}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          ) : (
+            <div
+              className="mx-auto flex w-full max-w-[720px] flex-col gap-7 py-8"
+              aria-live="polite"
+            >
+              {activeThread.messages.map((message) => {
+                const isUser = message.role === "user";
+                if (isUser) {
+                  return (
+                    <div key={message.id} className="flex justify-end">
+                      <div className="max-w-[80%] rounded-[20px] rounded-br-[6px] bg-[#3b82f6] px-4 py-3 text-[14.5px] leading-relaxed text-white shadow-[0_2px_8px_-2px_rgba(59,130,246,0.35)]">
+                        <p className="whitespace-pre-wrap">{message.content}</p>
+                      </div>
+                    </div>
+                  );
+                }
+
+                return (
+                  <div key={message.id} className="flex items-start gap-3.5">
+                    <div className="mt-0.5 shrink-0">
+                      <CleoMascot size="sm" mood="idle" />
+                    </div>
+
+                    <div
+                      className={`min-w-0 flex-1 ${
+                        message.safetyRedirect
+                          ? "rounded-2xl border border-[#3b82f6]/25 bg-[#eff6ff]/70 px-4 py-3"
+                          : "pt-0.5"
+                      }`}
+                    >
+                      {message.safetyRedirect && (
+                        <p className="mb-1.5 inline-flex items-center gap-1 rounded-full bg-white px-2.5 py-0.5 text-[11px] font-semibold text-[#3b82f6]">
+                          <ShieldCheckIcon className="h-3 w-3" />
+                          Kid-Safe Helper
+                        </p>
+                      )}
+                      <MarkdownMessage content={message.content} />
+                    </div>
+                  </div>
+                );
+              })}
+
+              {isThinking && (
+                <div className="flex items-center gap-3.5">
+                  <CleoMascot size="sm" mood="thinking" />
+                  <p className="text-[14px] text-[#52637a]">
+                    Cleo is thinking…
+                  </p>
+                </div>
+              )}
+
+              <div ref={messagesEndRef} />
+            </div>
+          )}
+        </main>
+
+        {/* Bottom Composer */}
+        <footer className="shrink-0 px-4 pt-2 pb-5 md:px-8">
+          <div className="mx-auto w-full max-w-[720px]">
+            {errorBanner && (
+              <div
+                role="status"
+                className="mb-2.5 flex flex-wrap items-center justify-center gap-2 rounded-xl border border-[#e1eaf6] bg-[#eff6ff] px-3.5 py-2 text-center text-[12.5px] text-[#0f172a]"
+              >
+                <span>{errorBanner.message}</span>
+                {errorBanner.needsSettings && (
+                  <Link
+                    href="/settings"
+                    className="inline-flex items-center gap-1 rounded-full bg-white px-2.5 py-0.5 text-[12px] font-semibold text-[#2563eb] shadow-2xs transition-colors hover:bg-[#f6f9fd] focus-visible:outline-2 focus-visible:outline-[#3b82f6]"
+                  >
+                    <LockIcon className="h-3 w-3" />
+                    Parent Settings
+                  </Link>
+                )}
+              </div>
+            )}
+
+            {showQuickIdeas && (
+              <div
+                aria-label="Quick prompt ideas"
+                className="mb-2.5 flex flex-wrap gap-2 rounded-2xl border border-[#e1eaf6] bg-white p-2.5 shadow-xs"
+              >
+                {QUICK_IDEAS.map((idea) => (
+                  <button
+                    key={idea}
+                    type="button"
+                    onClick={() => void sendMessage(idea)}
+                    className="cursor-pointer rounded-full border border-[#e1eaf6] bg-[#f6f9fd] px-3 py-1.5 text-[12px] font-medium text-[#0f172a] transition-colors hover:border-[#3b82f6]/50 hover:bg-[#eff6ff] focus-visible:outline-2 focus-visible:outline-[#3b82f6]"
+                  >
+                    {idea}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            <form
+              ref={formRef}
+              onSubmit={handleSubmit}
+              className="flex min-h-[56px] items-center gap-2.5 rounded-[28px] border border-[#e1eaf6] bg-white py-2 pr-2.5 pl-4 transition-all focus-within:border-[#3b82f6] focus-within:ring-2 focus-within:ring-[#3b82f6]/15"
+            >
+              <button
+                type="button"
+                onClick={() => setShowQuickIdeas((prev) => !prev)}
+                aria-label="More prompt ideas"
+                aria-expanded={showQuickIdeas}
+                className={`flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full text-[#52637a] transition-colors hover:bg-[#edf3fb] hover:text-[#0f172a] focus-visible:outline-2 focus-visible:outline-[#3b82f6] ${
+                  showQuickIdeas ? "bg-[#eff6ff] text-[#3b82f6]" : ""
+                }`}
+              >
+                <PlusIcon className="h-3 w-3" />
+              </button>
+
+              <label htmlFor="cleo-chat-input" className="sr-only">
+                Ask Cleo anything
+              </label>
+              <textarea
+                ref={textareaRef}
+                id="cleo-chat-input"
+                rows={1}
+                value={draft}
+                onChange={(event) => setDraft(event.target.value)}
+                onKeyDown={handleTextareaKeyDown}
+                maxLength={MAX_MESSAGE_CHARS}
+                placeholder="Once upon a time..."
+                disabled={isSending}
+                className="cleo-composer-textarea bg-transparent py-1 text-[15px] leading-6 text-[#0f172a] placeholder:text-[#52637a] focus:outline-none disabled:opacity-60"
+              />
+
+              <button
+                type="button"
+                onClick={handleVoiceToggle}
+                aria-label={isListening ? "Stop voice input" : "Voice input"}
+                aria-pressed={isListening}
+                className={`flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full transition-colors focus-visible:outline-2 focus-visible:outline-[#3b82f6] ${
+                  isListening
+                    ? "bg-[#eff6ff] text-[#3b82f6]"
+                    : "text-[#52637a] hover:bg-[#edf3fb] hover:text-[#0f172a]"
+                }`}
+              >
+                <MicIcon className="h-4 w-4" />
+              </button>
+
+              <button
+                type="submit"
+                aria-label="Send message"
+                disabled={isSending || draft.trim().length === 0}
+                className="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full bg-[#3b82f6] text-white transition-all hover:bg-[#2563eb] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3b82f6] disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                <SendArrowIcon className="h-3.5 w-3.5" />
+              </button>
+            </form>
+
+            <p className="mt-3 text-center text-[11px] text-[#52637a]">
+              Cleo is an AI, and it might make some mistakes, so please check
+              important facts!
+            </p>
+          </div>
+        </footer>
+      </div>
+    </div>
+  );
+}

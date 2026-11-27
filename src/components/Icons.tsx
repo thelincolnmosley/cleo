@@ -1,0 +1,212 @@
+interface IconProps {
+  className?: string;
+}
+
+export function PlusIcon({ className = "h-3 w-3" }: IconProps) {
+  return (
+    <svg
+      viewBox="0 0 12 12"
+      fill="none"
+      className={className}
+      aria-hidden="true"
+    >
+      <path
+        d="M6 0.75V11.25M0.75 6H11.25"
+        stroke="currentColor"
+        strokeWidth="1.75"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}
+
+export function FourPointStarIcon({ className = "h-3.5 w-3.5" }: IconProps) {
+  return (
+    <svg
+      viewBox="0 0 16 16"
+      fill="currentColor"
+      className={className}
+      aria-hidden="true"
+    >
+      <path d="M8 1L9.9 6.1L15 8L9.9 9.9L8 15L6.1 9.9L1 8L6.1 6.1L8 1Z" />
+    </svg>
+  );
+}
+
+export function ChevronDownIcon({ className = "h-2.5 w-2.5" }: IconProps) {
+  return (
+    <svg
+      viewBox="0 0 10 6"
+      fill="none"
+      className={className}
+      aria-hidden="true"
+    >
+      <path
+        d="M0.75 0.75L5 5L9.25 0.75"
+        stroke="currentColor"
+        strokeWidth="1.75"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+export function MicIcon({ className = "h-4 w-4" }: IconProps) {
+  return (
+    <svg
+      viewBox="0 0 16 18"
+      fill="none"
+      className={className}
+      aria-hidden="true"
+    >
+      <rect
+        x="5.5"
+        y="1.5"
+        width="5"
+        height="8.5"
+        rx="2.5"
+        stroke="currentColor"
+        strokeWidth="1.6"
+      />
+      <path
+        d="M3 8.5C3 11.2614 5.23858 13.5 8 13.5C10.7614 13.5 13 11.2614 13 8.5M8 13.5V16.5"
+        stroke="currentColor"
+        strokeWidth="1.6"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+export function SendArrowIcon({ className = "h-3.5 w-3.5" }: IconProps) {
+  return (
+    <svg
+      viewBox="0 0 12 14"
+      fill="none"
+      className={className}
+      aria-hidden="true"
+    >
+      <path
+        d="M6 13V1.5M6 1.5L1 6.5M6 1.5L11 6.5"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+export function SidebarIcon({ className = "h-4 w-4" }: IconProps) {
+  return (
+    <svg
+      viewBox="0 0 18 18"
+      fill="none"
+      className={className}
+      aria-hidden="true"
+    >
+      <rect
+        x="1.75"
+        y="2.75"
+        width="14.5"
+        height="12.5"
+        rx="3"
+        stroke="currentColor"
+        strokeWidth="1.5"
+      />
+      <path d="M6.5 3V15" stroke="currentColor" strokeWidth="1.5" />
+    </svg>
+  );
+}
+
+export function ShieldCheckIcon({ className = "h-3.5 w-3.5" }: IconProps) {
+  return (
+    <svg
+      viewBox="0 0 16 16"
+      fill="none"
+      className={className}
+      aria-hidden="true"
+    >
+      <path
+        d="M8 1.5L13.5 3.6V7.6C13.5 10.9 11.2 13.4 8 14.5C4.8 13.4 2.5 10.9 2.5 7.6V3.6L8 1.5Z"
+        stroke="currentColor"
+        strokeWidth="1.4"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M5.75 8.1L7.3 9.65L10.4 6.5"
+        stroke="currentColor"
+        strokeWidth="1.4"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+export function LockIcon({ className = "h-4 w-4" }: IconProps) {
+  return (
+    <svg
+      viewBox="0 0 16 16"
+      fill="none"
+      className={className}
+      aria-hidden="true"
+    >
+      <rect
+        x="3"
+        y="7.25"
+        width="10"
+        height="7"
+        rx="2"
+        stroke="currentColor"
+        strokeWidth="1.5"
+      />
+      <path
+        d="M5.25 7.25V5.25C5.25 3.73122 6.48122 2.5 8 2.5C9.51878 2.5 10.75 3.73122 10.75 5.25V7.25"
+        stroke="currentColor"
+        strokeWidth="1.5"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}
+
+export function ArrowLeftIcon({ className = "h-4 w-4" }: IconProps) {
+  return (
+    <svg
+      viewBox="0 0 16 16"
+      fill="none"
+      className={className}
+      aria-hidden="true"
+    >
+      <path
+        d="M12.5 8H3.5M3.5 8L7.5 4M3.5 8L7.5 12"
+        stroke="currentColor"
+        strokeWidth="1.6"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+export function CloudIcon({ className = "h-4 w-4" }: IconProps) {
+  return (
+    <svg
+      viewBox="0 0 18 18"
+      fill="none"
+      className={className}
+      aria-hidden="true"
+    >
+      <path
+        d="M5.25 13.75H13C14.7949 13.75 16.25 12.2949 16.25 10.5C16.25 8.83648 15.0001 7.46507 13.3886 7.27252C12.9277 5.24912 11.116 3.75 8.95 3.75C6.54756 3.75 4.58183 5.61438 4.41219 7.97567C2.91227 8.30841 1.75 9.64435 1.75 11.25C1.75 12.6307 2.86929 13.75 4.25 13.75H5.25Z"
+        stroke="currentColor"
+        strokeWidth="1.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}

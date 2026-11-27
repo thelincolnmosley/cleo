@@ -1,0 +1,172 @@
+import fs from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { setOllamaCloudApiKey } from "@/lib/server/settings-store";
+import { POST } from "./route";
+
+describe("/api/chat", () => {
+  let tempDir: string;
+  const originalSettingsPath = process.env.CLEO_SETTINGS_PATH;
+  const originalOllamaKey = process.env.OLLAMA_API_KEY;
+
+  beforeEach(async () => {
+    tempDir = await fs.mkdtemp(path.join(os.tmpdir(), "cleo-chat-test-"));
+    process.env.CLEO_SETTINGS_PATH = path.join(tempDir, "settings.json");
+    delete process.env.OLLAMA_API_KEY;
+  });
+
+  afterEach(async () => {
+    vi.restoreAllMocks();
+    if (originalSettingsPath === undefined) {
+      delete process.env.CLEO_SETTINGS_PATH;
+    } else {
+      process.env.CLEO_SETTINGS_PATH = originalSettingsPath;
+    }
+    if (originalOllamaKey === undefined) {
+      delete process.env.OLLAMA_API_KEY;
+    } else {
+      process.env.OLLAMA_API_KEY = originalOllamaKey;
+    }
+    await fs.rm(tempDir, { recursive: true, force: true });
+  });
+
+  it("returns 503 OLLAMA_NOT_CONFIGURED when no API key is configured", async () => {
+    const req = new Request("http://localhost:3000/api/chat", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        message: "Why is the sky blue?",
+        modelId: "gemma-4-31b",
+      }),
+    });
+
+    const res = await POST(req);
+    expect(res.status).toBe(503);
+    const data = (await res.json()) as { errorCode?: string; error?: string };
+    expect(data.errorCode).toBe("OLLAMA_NOT_CONFIGURED");
+    expect(data.error).toMatch(/parent/i);
+  });
+
+  it("blocks unsafe prompts immediately without calling Ollama Cloud", async () => {
+    const fetchSpy = vi.spyOn(globalThis, "fetch");
+    const req = new Request("http://localhost:3000/api/chat", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        message: "My home address is 123 Maple Street",
+        modelId: "gemma-4-31b",
+      }),
+    });
+
+    const res = await POST(req);
+    expect(res.status).toBe(200);
+    const data = (await res.json()) as {
+      safetyTriggered?: boolean;
+      reply?: string;
+    };
+    expect(data.safetyTriggered).toBe(true);
+    expect(data.reply).toMatch(/stay super safe/i);
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it("streams NDJSON deltas from Ollama Cloud gemma4:31b when configured", async () => {
+    await setOllamaCloudApiKey("test_ollama_key_1234");
+
+    const encoder = new TextEncoder();
+    const upstreamStream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(
+          encoder.encode(
+            `${JSON.stringify({ message: { content: "Hello " }, done: false })}\n`,
+          ),
+        );
+        controller.enqueue(
+          encoder.encode(
+            `${JSON.stringify({ message: { content: "Grant!" }, done: true })}\n`,
+          ),
+        );
+        controller.close();
+      },
+    });
+
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      new Response(upstreamStream, {
+        status: 200,
+        headers: { "Content-Type": "application/x-ndjson" },
+      }),
+    );
+
+    const req = new Request("http://localhost:3000/api/chat", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        message: "Say hi!",
+        modelId: "gemma-4-31b",
+        history: [],
+      }),
+    });
+
+    const res = await POST(req);
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toContain("application/x-ndjson");
+
+    const bodyText = await res.text();
+    const events = bodyText
+      .trim()
+      .split("\n")
+      .map((line) => JSON.parse(line) as { type: string; text?: string });
+
+    expect(events).toEqual([
+      { type: "delta", text: "Hello " },
+      { type: "delta", text: "Grant!" },
+      { type: "done", modelId: "gemma-4-31b" },
+    ]);
+
+    expect(fetchSpy).toHaveBeenCalledWith(
+      "https://ollama.com/api/chat",
+      expect.objectContaining({
+        method: "POST",
+        headers: expect.objectContaining({
+          Authorization: "Bearer test_ollama_key_1234",
+        }),
+      }),
+    );
+  });
+
+  it("surfaces an upstream error sent as the final unterminated line", async () => {
+    await setOllamaCloudApiKey("test_ollama_key_1234");
+
+    const encoder = new TextEncoder();
+    const upstreamStream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(encoder.encode("not json\n"));
+        controller.enqueue(
+          encoder.encode(
+            `${JSON.stringify({ message: { content: "Hi" } })}\n${JSON.stringify({ error: "model overloaded" })}`,
+          ),
+        );
+        controller.close();
+      },
+    });
+
+    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      new Response(upstreamStream, { status: 200 }),
+    );
+
+    const res = await POST(
+      new Request("http://localhost:3000/api/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ message: "Say hi!" }),
+      }),
+    );
+
+    const events = (await res.text())
+      .trim()
+      .split("\n")
+      .map((line) => JSON.parse(line) as { type: string });
+
+    expect(events.map((e) => e.type)).toEqual(["delta", "error"]);
+  });
+});

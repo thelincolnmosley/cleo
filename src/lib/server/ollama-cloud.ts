@@ -1,0 +1,183 @@
+import type { ChatMessage } from "@/lib/cleo-types";
+import { getCleoSystemPrompt } from "./system-prompt";
+
+export const OLLAMA_CLOUD_BASE_URL = "https://ollama.com/api";
+export const OLLAMA_CLOUD_MODEL_TAG = "gemma4:31b";
+
+export interface OllamaConnectionTestResult {
+  ok: boolean;
+  message: string;
+  latencyMs: number;
+  modelAvailable?: boolean;
+}
+
+export async function testOllamaCloudConnection(
+  apiKey: string,
+): Promise<OllamaConnectionTestResult> {
+  const startedAt = Date.now();
+  try {
+    const response = await fetch(`${OLLAMA_CLOUD_BASE_URL}/tags`, {
+      method: "GET",
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        Accept: "application/json",
+      },
+      signal: AbortSignal.timeout(10_000),
+    });
+
+    const latencyMs = Date.now() - startedAt;
+
+    if (response.status === 401 || response.status === 403) {
+      return {
+        ok: false,
+        message: "Ollama Cloud rejected this API key. Please double-check it.",
+        latencyMs,
+      };
+    }
+
+    if (!response.ok) {
+      return {
+        ok: false,
+        message: `Ollama Cloud returned HTTP ${response.status}.`,
+        latencyMs,
+      };
+    }
+
+    const data = (await response.json().catch(() => null)) as {
+      models?: Array<{ name?: string; model?: string }>;
+    } | null;
+
+    const models = Array.isArray(data?.models) ? data.models : [];
+    const hasGemma31b = models.some(
+      (m) =>
+        m.name === OLLAMA_CLOUD_MODEL_TAG ||
+        m.model === OLLAMA_CLOUD_MODEL_TAG ||
+        m.name?.startsWith(OLLAMA_CLOUD_MODEL_TAG),
+    );
+
+    return {
+      ok: true,
+      modelAvailable: hasGemma31b,
+      message: hasGemma31b
+        ? `Connected to Ollama Cloud (${OLLAMA_CLOUD_MODEL_TAG} ready).`
+        : "Connected to Ollama Cloud.",
+      latencyMs,
+    };
+  } catch (error) {
+    const latencyMs = Date.now() - startedAt;
+    const isTimeout =
+      error instanceof Error &&
+      (error.name === "TimeoutError" || error.name === "AbortError");
+    return {
+      ok: false,
+      message: isTimeout
+        ? "Timed out reaching Ollama Cloud. Check your network and try again."
+        : "Could not reach Ollama Cloud. Check your internet connection.",
+      latencyMs,
+    };
+  }
+}
+
+export interface StreamOllamaCloudChatOptions {
+  apiKey: string;
+  model?: string;
+  history: readonly Pick<ChatMessage, "role" | "content">[];
+  message: string;
+  signal?: AbortSignal;
+}
+
+export async function* streamOllamaCloudChat({
+  apiKey,
+  model = OLLAMA_CLOUD_MODEL_TAG,
+  history,
+  message,
+  signal,
+}: StreamOllamaCloudChatOptions): AsyncGenerator<string> {
+  const systemPrompt = await getCleoSystemPrompt();
+
+  const response = await fetch(`${OLLAMA_CLOUD_BASE_URL}/chat`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${apiKey}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      model,
+      stream: true,
+      messages: [
+        { role: "system", content: systemPrompt },
+        ...history.map((item) => ({ role: item.role, content: item.content })),
+        { role: "user", content: message },
+      ],
+    }),
+    signal,
+  });
+
+  if (response.status === 401 || response.status === 403) {
+    throw new Error("OLLAMA_UNAUTHORIZED");
+  }
+
+  if (!response.ok) {
+    throw new Error(`OLLAMA_HTTP_${response.status}`);
+  }
+
+  if (!response.body) {
+    throw new Error("OLLAMA_EMPTY_STREAM");
+  }
+
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+
+  try {
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+
+      buffer += decoder.decode(value, { stream: true });
+      const lines = buffer.split("\n");
+      buffer = lines.pop() ?? "";
+
+      for (const line of lines) {
+        const delta = parseChatChunkLine(line);
+        if (delta) yield delta;
+      }
+    }
+
+    // Flush any bytes held by the decoder, then handle a final unterminated line
+    buffer += decoder.decode();
+    const delta = parseChatChunkLine(buffer);
+    if (delta) yield delta;
+  } finally {
+    reader.releaseLock();
+  }
+}
+
+interface OllamaChatChunk {
+  message?: { content?: string };
+  error?: string;
+  done?: boolean;
+}
+
+/**
+ * Parses one NDJSON line from Ollama's streaming chat API. Returns the text
+ * delta (if any), skips malformed lines, and throws on upstream error events.
+ */
+function parseChatChunkLine(rawLine: string): string | null {
+  const line = rawLine.trim();
+  if (!line) return null;
+
+  let parsed: OllamaChatChunk;
+  try {
+    parsed = JSON.parse(line) as OllamaChatChunk;
+  } catch {
+    return null;
+  }
+
+  if (parsed.error) {
+    throw new Error(parsed.error);
+  }
+
+  const delta = parsed.message?.content;
+  return typeof delta === "string" && delta.length > 0 ? delta : null;
+}
