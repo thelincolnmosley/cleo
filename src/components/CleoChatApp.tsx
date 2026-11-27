@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import {
   INITIAL_THREADS,
   QUICK_IDEAS,
@@ -10,6 +10,7 @@ import {
 } from "@/lib/cleo-data";
 import type { ChatMessage, ChatThread, CleoModelId } from "@/lib/cleo-types";
 import { CleoMascot } from "./CleoMascot";
+import { DeleteChatDialog } from "./DeleteChatDialog";
 import {
   FourPointStarIcon,
   LockIcon,
@@ -18,9 +19,11 @@ import {
   SendArrowIcon,
   ShieldCheckIcon,
   SidebarIcon,
+  TrashIcon,
 } from "./Icons";
 import { MarkdownMessage } from "./MarkdownMessage";
 import { ModelSelector } from "./ModelSelector";
+import { ThemeToggle } from "./ThemeToggle";
 
 const STORAGE_KEY = "cleo-prototype-threads-v1";
 const MAX_MESSAGE_CHARS = 1000;
@@ -103,12 +106,20 @@ export function CleoChatApp() {
   const [showQuickIdeas, setShowQuickIdeas] = useState(false);
   const [isListening, setIsListening] = useState(false);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
+  const [pendingDeleteThread, setPendingDeleteThread] =
+    useState<ChatThread | null>(null);
 
+  const threadListId = useId();
   const formRef = useRef<HTMLFormElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
+  const activeRequestRef = useRef<{
+    threadId: string;
+    controller: AbortController;
+  } | null>(null);
   const hasHydratedRef = useRef(false);
+  const hasUserActedRef = useRef(false);
 
   // Hydrate saved threads from localStorage after mount (SSR-safe)
   useEffect(() => {
@@ -116,6 +127,7 @@ export function CleoChatApp() {
     void Promise.resolve().then(() => {
       if (cancelled) return;
       hasHydratedRef.current = true;
+      if (hasUserActedRef.current) return;
       try {
         const saved = window.localStorage.getItem(STORAGE_KEY);
         if (!saved) return;
@@ -148,10 +160,11 @@ export function CleoChatApp() {
     }
   }, [threads]);
 
-  // Stop any active voice capture when leaving the page
+  // Stop any active voice capture or in-flight request when leaving the page
   useEffect(() => {
     return () => {
       recognitionRef.current?.stop();
+      activeRequestRef.current?.controller.abort();
     };
   }, []);
 
@@ -163,6 +176,8 @@ export function CleoChatApp() {
   }, [activeThread?.messages.length, isThinking]);
 
   const handleModelChange = (nextModel: CleoModelId) => {
+    hasUserActedRef.current = true;
+    hasHydratedRef.current = true;
     setModelId(nextModel);
     setThreads((prev) =>
       prev.map((thread) =>
@@ -174,6 +189,8 @@ export function CleoChatApp() {
   };
 
   const handleNewChat = () => {
+    hasUserActedRef.current = true;
+    hasHydratedRef.current = true;
     setErrorBanner(null);
     setShowQuickIdeas(false);
     setMobileSidebarOpen(false);
@@ -203,10 +220,49 @@ export function CleoChatApp() {
     setMobileSidebarOpen(false);
   };
 
+  const handleDeleteThread = (threadId: string) => {
+    hasUserActedRef.current = true;
+    hasHydratedRef.current = true;
+
+    if (activeRequestRef.current?.threadId === threadId) {
+      activeRequestRef.current.controller.abort();
+      activeRequestRef.current = null;
+      setIsSending(false);
+      setIsThinking(false);
+    }
+
+    const deletedIndex = threads.findIndex((t) => t.id === threadId);
+    if (deletedIndex === -1) return;
+
+    const remaining = threads.filter((t) => t.id !== threadId);
+
+    if (remaining.length === 0) {
+      const freshDraft = createDraftThread(modelId);
+      setThreads([freshDraft]);
+      setActiveThreadId(freshDraft.id);
+      setDraft("");
+      setErrorBanner(null);
+      setShowQuickIdeas(false);
+      return;
+    }
+
+    setThreads(remaining);
+    if (activeThread.id === threadId) {
+      const nextThread =
+        remaining[Math.min(deletedIndex, remaining.length - 1)];
+      setActiveThreadId(nextThread.id);
+      setModelId(nextThread.modelId);
+      setErrorBanner(null);
+      setShowQuickIdeas(false);
+    }
+  };
+
   const sendMessage = async (rawText: string) => {
     const trimmed = rawText.trim();
     if (!trimmed || isSending) return;
 
+    hasUserActedRef.current = true;
+    hasHydratedRef.current = true;
     setErrorBanner(null);
     setShowQuickIdeas(false);
     setDraft("");
@@ -241,6 +297,9 @@ export function CleoChatApp() {
       ),
     );
 
+    const controller = new AbortController();
+    activeRequestRef.current = { threadId: targetThreadId, controller };
+
     setIsSending(true);
     setIsThinking(true);
 
@@ -248,12 +307,15 @@ export function CleoChatApp() {
       const response = await fetch("/api/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
+        signal: controller.signal,
         body: JSON.stringify({
           message: trimmed,
           modelId,
           history: historyPayload,
         }),
       });
+
+      if (controller.signal.aborted) return;
 
       const contentType = response.headers?.get("content-type") ?? "";
 
@@ -262,6 +324,8 @@ export function CleoChatApp() {
           error?: string;
           errorCode?: string;
         } | null;
+
+        if (controller.signal.aborted) return;
 
         if (errData?.errorCode === "OLLAMA_NOT_CONFIGURED") {
           setErrorBanner({
@@ -287,7 +351,7 @@ export function CleoChatApp() {
         let receivedError = false;
 
         const appendDelta = (deltaText: string) => {
-          if (!deltaText) return;
+          if (!deltaText || controller.signal.aborted) return;
           if (!hasInsertedAssistant) {
             hasInsertedAssistant = true;
             setIsThinking(false);
@@ -334,7 +398,7 @@ export function CleoChatApp() {
 
         const processLine = (rawLine: string) => {
           const line = rawLine.trim();
-          if (!line) return;
+          if (!line || controller.signal.aborted) return;
           let event: { type?: string; text?: string; message?: string };
           try {
             event = JSON.parse(line) as typeof event;
@@ -356,7 +420,7 @@ export function CleoChatApp() {
         try {
           while (true) {
             const { value, done } = await reader.read();
-            if (done) break;
+            if (done || controller.signal.aborted) break;
             buffer += decoder.decode(value, { stream: true });
             const lines = buffer.split("\n");
             buffer = lines.pop() ?? "";
@@ -365,12 +429,14 @@ export function CleoChatApp() {
             }
           }
           buffer += decoder.decode();
-          if (buffer.trim()) {
+          if (buffer.trim() && !controller.signal.aborted) {
             processLine(buffer);
           }
         } finally {
           reader.releaseLock();
         }
+
+        if (controller.signal.aborted) return;
 
         if (!hasInsertedAssistant && !receivedError) {
           setErrorBanner({
@@ -385,6 +451,8 @@ export function CleoChatApp() {
         reply: string;
         safetyTriggered?: boolean;
       };
+
+      if (controller.signal.aborted) return;
 
       const assistantMessage: ChatMessage = {
         id: nextId("cleo"),
@@ -405,14 +473,23 @@ export function CleoChatApp() {
             : thread,
         ),
       );
-    } catch {
+    } catch (err) {
+      if (
+        controller.signal.aborted ||
+        (err instanceof DOMException && err.name === "AbortError")
+      ) {
+        return;
+      }
       setErrorBanner({
         message:
           "Oops! Cleo couldn't reach its thinking cap right now. Try sending that again!",
       });
     } finally {
-      setIsSending(false);
-      setIsThinking(false);
+      if (activeRequestRef.current?.controller === controller) {
+        activeRequestRef.current = null;
+        setIsSending(false);
+        setIsThinking(false);
+      }
     }
   };
 
@@ -483,21 +560,21 @@ export function CleoChatApp() {
   const isEmptyChat = activeThread.messages.length === 0;
 
   return (
-    <div className="flex h-dvh w-full overflow-hidden bg-[#fcfdff] text-[#0f172a]">
+    <div className="flex h-dvh w-full overflow-hidden bg-cleo-canvas text-cleo-ink">
       {/* Mobile sidebar backdrop */}
       {mobileSidebarOpen && (
         <button
           type="button"
           aria-label="Close sidebar"
           onClick={() => setMobileSidebarOpen(false)}
-          className="fixed inset-0 z-30 bg-[#0f172a]/20 backdrop-blur-[1px] md:hidden"
+          className="fixed inset-0 z-30 bg-slate-950/30 backdrop-blur-[1px] md:hidden"
         />
       )}
 
       {/* Left Sidebar (260px) */}
       <aside
         aria-label="Chat history"
-        className={`fixed inset-y-0 left-0 z-40 flex w-[260px] shrink-0 flex-col border-r border-[#e1eaf6] bg-[#f6f9fd] transition-transform duration-200 md:static md:translate-x-0 ${
+        className={`fixed inset-y-0 left-0 z-40 flex w-[260px] shrink-0 flex-col border-r border-cleo-border bg-cleo-sidebar transition-transform duration-200 md:static md:translate-x-0 ${
           mobileSidebarOpen ? "translate-x-0" : "-translate-x-full"
         }`}
       >
@@ -505,9 +582,9 @@ export function CleoChatApp() {
           <button
             type="button"
             onClick={handleNewChat}
-            className="flex h-10 w-full cursor-pointer items-center gap-2.5 rounded-[12px] border border-[#e1eaf6] bg-white px-3.5 text-[13px] font-semibold text-[#0f172a] transition-colors hover:border-[#3b82f6]/40 hover:bg-[#eff6ff]/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3b82f6]"
+            className="flex h-10 w-full cursor-pointer items-center gap-2.5 rounded-[12px] border border-cleo-border bg-cleo-surface px-3.5 text-[13px] font-semibold text-cleo-ink transition-colors hover:border-cleo-blue/40 hover:bg-cleo-tint/60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cleo-blue"
           >
-            <PlusIcon className="h-3 w-3 shrink-0 text-[#0f172a]" />
+            <PlusIcon className="h-3 w-3 shrink-0 text-cleo-ink" />
             <span>New chat</span>
           </button>
         </div>
@@ -516,26 +593,52 @@ export function CleoChatApp() {
           aria-label="Recent chats"
           className="flex-1 overflow-y-auto px-4 pb-4"
         >
-          <p className="mb-2.5 px-2 text-[11px] font-semibold text-[#52637a]">
+          <p className="mb-2.5 px-2 text-[11px] font-semibold text-cleo-muted">
             Recent chats
           </p>
           <ul className="space-y-1">
             {threads.map((thread) => {
               const isActive = thread.id === activeThread.id;
+              const canDelete =
+                threads.length > 1 || thread.messages.length > 0;
+              const titleId = `${threadListId}-${thread.id}`;
               return (
-                <li key={thread.id}>
+                <li
+                  key={thread.id}
+                  className={`group flex h-9 items-center gap-1 rounded-[10px] pr-1 transition-colors ${
+                    isActive
+                      ? "bg-cleo-active text-cleo-ink"
+                      : "text-cleo-ink hover:bg-cleo-active/60"
+                  }`}
+                >
                   <button
                     type="button"
                     onClick={() => handleSelectThread(thread.id)}
                     aria-current={isActive ? "page" : undefined}
-                    className={`flex h-9 w-full cursor-pointer items-center rounded-[10px] px-3 text-left text-[13px] transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#3b82f6] ${
-                      isActive
-                        ? "bg-[#edf3fb] font-medium text-[#0f172a]"
-                        : "font-normal text-[#0f172a] hover:bg-[#edf3fb]/60"
+                    className={`flex h-full min-w-0 flex-1 cursor-pointer items-center rounded-[10px] px-3 text-left text-[13px] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-cleo-blue ${
+                      isActive ? "font-medium" : "font-normal"
                     }`}
                   >
-                    <span className="truncate">{thread.title}</span>
+                    <span id={titleId} className="truncate">
+                      {thread.title}
+                    </span>
                   </button>
+                  {canDelete && (
+                    <button
+                      type="button"
+                      onClick={() => setPendingDeleteThread(thread)}
+                      aria-label="Delete chat"
+                      aria-describedby={titleId}
+                      title="Delete chat"
+                      className={`flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-[8px] text-cleo-muted transition-opacity hover:bg-cleo-danger-bg hover:text-cleo-danger focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-cleo-blue ${
+                        isActive
+                          ? "opacity-75 hover:opacity-100"
+                          : "opacity-100 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:group-focus-within:opacity-100"
+                      }`}
+                    >
+                      <TrashIcon className="h-3.5 w-3.5" />
+                    </button>
+                  )}
                 </li>
               );
             })}
@@ -543,21 +646,21 @@ export function CleoChatApp() {
         </nav>
 
         {/* Bottom Kid Profile & Parent Settings */}
-        <div className="mx-4 border-t border-[#e1eaf6] py-4">
+        <div className="mx-4 border-t border-cleo-border py-4">
           <div className="flex items-center justify-between gap-2 px-1">
             <div className="flex min-w-0 items-center gap-3">
               <div
-                className="flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-full bg-[#3b82f6] font-display text-[13px] font-bold text-white"
+                className="flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-full bg-cleo-blue-solid font-display text-[13px] font-bold text-white"
                 aria-hidden="true"
               >
                 {USER_PROFILE.initial}
               </div>
               <div className="min-w-0">
-                <p className="truncate text-[13px] leading-tight font-semibold text-[#0f172a]">
+                <p className="truncate text-[13px] leading-tight font-semibold text-cleo-ink">
                   {USER_PROFILE.name}, Age {USER_PROFILE.age}
                 </p>
-                <p className="mt-0.5 flex items-center gap-1 text-[11px] text-[#52637a]">
-                  <ShieldCheckIcon className="h-3 w-3 shrink-0 text-[#3b82f6]" />
+                <p className="mt-0.5 flex items-center gap-1 text-[11px] text-cleo-muted">
+                  <ShieldCheckIcon className="h-3 w-3 shrink-0 text-cleo-blue" />
                   <span>{USER_PROFILE.safetyLabel}</span>
                 </p>
               </div>
@@ -567,7 +670,7 @@ export function CleoChatApp() {
               href="/settings"
               aria-label="Parent Settings"
               title="Parent Settings"
-              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[10px] text-[#52637a] transition-colors hover:bg-[#edf3fb] hover:text-[#0f172a] focus-visible:outline-2 focus-visible:outline-[#3b82f6]"
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[10px] text-cleo-muted transition-colors hover:bg-cleo-active hover:text-cleo-ink focus-visible:outline-2 focus-visible:outline-cleo-blue"
             >
               <LockIcon className="h-4 w-4" />
             </Link>
@@ -576,7 +679,7 @@ export function CleoChatApp() {
       </aside>
 
       {/* Main Canvas */}
-      <div className="flex min-w-0 flex-1 flex-col bg-[#fcfdff]">
+      <div className="flex min-w-0 flex-1 flex-col bg-cleo-canvas">
         {/* Top Bar */}
         <header className="flex shrink-0 items-center justify-between px-4 py-3.5 md:px-6">
           <div className="flex items-center gap-2">
@@ -584,12 +687,14 @@ export function CleoChatApp() {
               type="button"
               onClick={() => setMobileSidebarOpen((prev) => !prev)}
               aria-label="Toggle chat sidebar"
-              className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-xl text-[#52637a] transition-colors hover:bg-[#edf3fb] hover:text-[#0f172a] focus-visible:outline-2 focus-visible:outline-[#3b82f6] md:hidden"
+              className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-xl text-cleo-muted transition-colors hover:bg-cleo-active hover:text-cleo-ink focus-visible:outline-2 focus-visible:outline-cleo-blue md:hidden"
             >
               <SidebarIcon className="h-4 w-4" />
             </button>
             <ModelSelector value={modelId} onChange={handleModelChange} />
           </div>
+
+          <ThemeToggle />
         </header>
 
         {/* Main Scroll Area */}
@@ -598,10 +703,10 @@ export function CleoChatApp() {
             <div className="mx-auto my-auto flex w-full max-w-[616px] flex-col items-center py-8 text-center">
               <CleoMascot size="lg" mood="idle" />
 
-              <h1 className="mt-5 font-display text-[28px] leading-tight font-bold tracking-[-0.5px] text-[#0f172a]">
+              <h1 className="mt-5 font-display text-[28px] leading-tight font-bold tracking-[-0.5px] text-cleo-ink">
                 Ready to explore, {USER_PROFILE.name}?
               </h1>
-              <p className="mt-2 text-[14px] text-[#52637a]">
+              <p className="mt-2 text-[14px] text-cleo-muted">
                 Pick an idea below or tell Cleo your own.
               </p>
 
@@ -612,12 +717,12 @@ export function CleoChatApp() {
                     key={starter.id}
                     type="button"
                     onClick={() => void sendMessage(starter.label)}
-                    className="group flex h-[58px] w-full cursor-pointer items-center gap-3 rounded-[14px] border border-[#e1eaf6] bg-white px-3.5 text-left transition-all hover:border-[#3b82f6]/50 hover:shadow-[0_4px_14px_-4px_rgba(59,130,246,0.16)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3b82f6]"
+                    className="group flex h-[58px] w-full cursor-pointer items-center gap-3 rounded-[14px] border border-cleo-border bg-cleo-surface px-3.5 text-left transition-all hover:border-cleo-blue/50 hover:shadow-[0_4px_14px_-4px_rgba(59,130,246,0.2)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cleo-blue"
                   >
-                    <span className="flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-[8px] bg-[#eff6ff] text-[#3b82f6] transition-transform duration-150 group-hover:scale-105">
+                    <span className="flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-[8px] bg-cleo-tint text-cleo-blue transition-transform duration-150 group-hover:scale-105">
                       <FourPointStarIcon className="h-3.5 w-3.5" />
                     </span>
-                    <span className="truncate text-[13px] font-medium text-[#0f172a]">
+                    <span className="truncate text-[13px] font-medium text-cleo-ink">
                       {starter.label}
                     </span>
                   </button>
@@ -634,7 +739,7 @@ export function CleoChatApp() {
                 if (isUser) {
                   return (
                     <div key={message.id} className="flex justify-end">
-                      <div className="max-w-[80%] rounded-[20px] rounded-br-[6px] bg-[#3b82f6] px-4 py-3 text-[14.5px] leading-relaxed text-white shadow-[0_2px_8px_-2px_rgba(59,130,246,0.35)]">
+                      <div className="max-w-[80%] rounded-[20px] rounded-br-[6px] bg-cleo-blue-solid px-4 py-3 text-[14.5px] leading-relaxed text-white shadow-[0_2px_8px_-2px_rgba(59,130,246,0.35)]">
                         <p className="whitespace-pre-wrap">{message.content}</p>
                       </div>
                     </div>
@@ -650,12 +755,12 @@ export function CleoChatApp() {
                     <div
                       className={`min-w-0 flex-1 ${
                         message.safetyRedirect
-                          ? "rounded-2xl border border-[#3b82f6]/25 bg-[#eff6ff]/70 px-4 py-3"
+                          ? "rounded-2xl border border-cleo-blue/25 bg-cleo-tint/70 px-4 py-3"
                           : "pt-0.5"
                       }`}
                     >
                       {message.safetyRedirect && (
-                        <p className="mb-1.5 inline-flex items-center gap-1 rounded-full bg-white px-2.5 py-0.5 text-[11px] font-semibold text-[#3b82f6]">
+                        <p className="mb-1.5 inline-flex items-center gap-1 rounded-full bg-cleo-surface px-2.5 py-0.5 text-[11px] font-semibold text-cleo-blue-strong">
                           <ShieldCheckIcon className="h-3 w-3" />
                           Kid-Safe Helper
                         </p>
@@ -669,7 +774,7 @@ export function CleoChatApp() {
               {isThinking && (
                 <div className="flex items-center gap-3.5">
                   <CleoMascot size="sm" mood="thinking" />
-                  <p className="text-[14px] text-[#52637a]">
+                  <p className="text-[14px] text-cleo-muted">
                     Cleo is thinking…
                   </p>
                 </div>
@@ -686,13 +791,13 @@ export function CleoChatApp() {
             {errorBanner && (
               <div
                 role="status"
-                className="mb-2.5 flex flex-wrap items-center justify-center gap-2 rounded-xl border border-[#e1eaf6] bg-[#eff6ff] px-3.5 py-2 text-center text-[12.5px] text-[#0f172a]"
+                className="mb-2.5 flex flex-wrap items-center justify-center gap-2 rounded-xl border border-cleo-border bg-cleo-tint px-3.5 py-2 text-center text-[12.5px] text-cleo-ink"
               >
                 <span>{errorBanner.message}</span>
                 {errorBanner.needsSettings && (
                   <Link
                     href="/settings"
-                    className="inline-flex items-center gap-1 rounded-full bg-white px-2.5 py-0.5 text-[12px] font-semibold text-[#2563eb] shadow-2xs transition-colors hover:bg-[#f6f9fd] focus-visible:outline-2 focus-visible:outline-[#3b82f6]"
+                    className="inline-flex items-center gap-1 rounded-full bg-cleo-surface px-2.5 py-0.5 text-[12px] font-semibold text-cleo-blue-strong shadow-2xs transition-colors hover:bg-cleo-active focus-visible:outline-2 focus-visible:outline-cleo-blue"
                   >
                     <LockIcon className="h-3 w-3" />
                     Parent Settings
@@ -704,14 +809,14 @@ export function CleoChatApp() {
             {showQuickIdeas && (
               <div
                 aria-label="Quick prompt ideas"
-                className="mb-2.5 flex flex-wrap gap-2 rounded-2xl border border-[#e1eaf6] bg-white p-2.5 shadow-xs"
+                className="mb-2.5 flex flex-wrap gap-2 rounded-2xl border border-cleo-border bg-cleo-surface-elevated p-2.5 shadow-xs"
               >
                 {QUICK_IDEAS.map((idea) => (
                   <button
                     key={idea}
                     type="button"
                     onClick={() => void sendMessage(idea)}
-                    className="cursor-pointer rounded-full border border-[#e1eaf6] bg-[#f6f9fd] px-3 py-1.5 text-[12px] font-medium text-[#0f172a] transition-colors hover:border-[#3b82f6]/50 hover:bg-[#eff6ff] focus-visible:outline-2 focus-visible:outline-[#3b82f6]"
+                    className="cursor-pointer rounded-full border border-cleo-border bg-cleo-sidebar px-3 py-1.5 text-[12px] font-medium text-cleo-ink transition-colors hover:border-cleo-blue/50 hover:bg-cleo-tint focus-visible:outline-2 focus-visible:outline-cleo-blue"
                   >
                     {idea}
                   </button>
@@ -722,15 +827,15 @@ export function CleoChatApp() {
             <form
               ref={formRef}
               onSubmit={handleSubmit}
-              className="flex min-h-[56px] items-center gap-2.5 rounded-[28px] border border-[#e1eaf6] bg-white py-2 pr-2.5 pl-4 transition-all focus-within:border-[#3b82f6] focus-within:ring-2 focus-within:ring-[#3b82f6]/15"
+              className="flex min-h-[56px] items-center gap-2.5 rounded-[28px] border border-cleo-border bg-cleo-surface py-2 pr-2.5 pl-4 transition-all focus-within:border-cleo-blue focus-within:ring-2 focus-within:ring-cleo-blue/15"
             >
               <button
                 type="button"
                 onClick={() => setShowQuickIdeas((prev) => !prev)}
                 aria-label="More prompt ideas"
                 aria-expanded={showQuickIdeas}
-                className={`flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full text-[#52637a] transition-colors hover:bg-[#edf3fb] hover:text-[#0f172a] focus-visible:outline-2 focus-visible:outline-[#3b82f6] ${
-                  showQuickIdeas ? "bg-[#eff6ff] text-[#3b82f6]" : ""
+                className={`flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full text-cleo-muted transition-colors hover:bg-cleo-active hover:text-cleo-ink focus-visible:outline-2 focus-visible:outline-cleo-blue ${
+                  showQuickIdeas ? "bg-cleo-tint text-cleo-blue" : ""
                 }`}
               >
                 <PlusIcon className="h-3 w-3" />
@@ -749,7 +854,7 @@ export function CleoChatApp() {
                 maxLength={MAX_MESSAGE_CHARS}
                 placeholder="Once upon a time..."
                 disabled={isSending}
-                className="cleo-composer-textarea bg-transparent py-1 text-[15px] leading-6 text-[#0f172a] placeholder:text-[#52637a] focus:outline-none disabled:opacity-60"
+                className="cleo-composer-textarea bg-transparent py-1 text-[15px] leading-6 text-cleo-ink placeholder:text-cleo-muted focus:outline-none disabled:opacity-60"
               />
 
               <button
@@ -757,10 +862,10 @@ export function CleoChatApp() {
                 onClick={handleVoiceToggle}
                 aria-label={isListening ? "Stop voice input" : "Voice input"}
                 aria-pressed={isListening}
-                className={`flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full transition-colors focus-visible:outline-2 focus-visible:outline-[#3b82f6] ${
+                className={`flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full transition-colors focus-visible:outline-2 focus-visible:outline-cleo-blue ${
                   isListening
-                    ? "bg-[#eff6ff] text-[#3b82f6]"
-                    : "text-[#52637a] hover:bg-[#edf3fb] hover:text-[#0f172a]"
+                    ? "bg-cleo-tint text-cleo-blue"
+                    : "text-cleo-muted hover:bg-cleo-active hover:text-cleo-ink"
                 }`}
               >
                 <MicIcon className="h-4 w-4" />
@@ -770,19 +875,25 @@ export function CleoChatApp() {
                 type="submit"
                 aria-label="Send message"
                 disabled={isSending || draft.trim().length === 0}
-                className="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full bg-[#3b82f6] text-white transition-all hover:bg-[#2563eb] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3b82f6] disabled:cursor-not-allowed disabled:opacity-50"
+                className="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full bg-cleo-blue-solid text-white transition-all hover:bg-cleo-blue-solid-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cleo-blue disabled:cursor-not-allowed disabled:opacity-50"
               >
                 <SendArrowIcon className="h-3.5 w-3.5" />
               </button>
             </form>
 
-            <p className="mt-3 text-center text-[11px] text-[#52637a]">
+            <p className="mt-3 text-center text-[11px] text-cleo-muted">
               Cleo is an AI, and it might make some mistakes, so please check
               important facts!
             </p>
           </div>
         </footer>
       </div>
+
+      <DeleteChatDialog
+        thread={pendingDeleteThread}
+        onConfirm={handleDeleteThread}
+        onClose={() => setPendingDeleteThread(null)}
+      />
     </div>
   );
 }

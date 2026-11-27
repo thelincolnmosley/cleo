@@ -5,6 +5,7 @@ import { useState } from "react";
 import type { OllamaCloudPublicStatus } from "@/lib/server/settings-store";
 import { CleoMascot } from "./CleoMascot";
 import { ArrowLeftIcon, CloudIcon, LockIcon, ShieldCheckIcon } from "./Icons";
+import { ThemeToggle } from "./ThemeToggle";
 
 export interface InitialOllamaEndpointState extends OllamaCloudPublicStatus {
   baseUrl: string;
@@ -346,19 +347,19 @@ export function ParentSettingsClient({
   };
 
   return (
-    <div className="min-h-dvh bg-[#fcfdff] text-[#0f172a]">
-      <header className="border-b border-[#e1eaf6] bg-white/80 backdrop-blur-xs">
+    <div className="min-h-dvh bg-cleo-canvas text-cleo-ink">
+      <header className="border-b border-cleo-border bg-cleo-surface/80 backdrop-blur-xs">
         <div className="mx-auto flex max-w-[760px] items-center justify-between px-4 py-3.5 md:px-6">
           <Link
             href="/"
-            className="inline-flex items-center gap-2 rounded-xl px-2.5 py-1.5 text-[13px] font-semibold text-[#52637a] transition-colors hover:bg-[#edf3fb] hover:text-[#0f172a] focus-visible:outline-2 focus-visible:outline-[#3b82f6]"
+            className="inline-flex items-center gap-2 rounded-xl px-2.5 py-1.5 text-[13px] font-semibold text-cleo-muted transition-colors hover:bg-cleo-active hover:text-cleo-ink focus-visible:outline-2 focus-visible:outline-cleo-blue"
           >
             <ArrowLeftIcon className="h-4 w-4" />
             <span>Back to Cleo</span>
           </Link>
 
           <div className="flex items-center gap-2">
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-[#eff6ff] px-3 py-1 text-[12px] font-semibold text-[#2563eb]">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-cleo-tint px-3 py-1 text-[12px] font-semibold text-cleo-blue-strong">
               <LockIcon className="h-3.5 w-3.5" />
               Parent Only
             </span>
@@ -367,24 +368,25 @@ export function ParentSettingsClient({
                 type="button"
                 onClick={() => void handleLock()}
                 disabled={authBusy}
-                className="cursor-pointer rounded-xl border border-[#e1eaf6] bg-white px-3 py-1.5 text-[12.5px] font-semibold text-[#0f172a] transition-colors hover:border-[#3b82f6]/40 hover:bg-[#f6f9fd] focus-visible:outline-2 focus-visible:outline-[#3b82f6] disabled:opacity-50"
+                className="cursor-pointer rounded-xl border border-cleo-border bg-cleo-surface px-3 py-1.5 text-[12.5px] font-semibold text-cleo-ink transition-colors hover:border-cleo-blue/40 hover:bg-cleo-active focus-visible:outline-2 focus-visible:outline-cleo-blue disabled:opacity-50"
               >
                 Lock
               </button>
             )}
+            <ThemeToggle />
           </div>
         </div>
       </header>
 
       <main className="mx-auto max-w-[760px] px-4 py-10 md:px-6">
         {!hasPin ? (
-          <section className="mx-auto max-w-[440px] rounded-[20px] border border-[#e1eaf6] bg-white p-7 shadow-[0_8px_24px_-12px_rgba(15,23,42,0.08)]">
+          <section className="mx-auto max-w-[440px] rounded-[20px] border border-cleo-border bg-cleo-surface p-7 shadow-[0_8px_24px_-12px_var(--cleo-shadow)]">
             <div className="flex flex-col items-center text-center">
               <CleoMascot size="sm" mood="idle" />
-              <h1 className="mt-4 font-display text-[22px] font-bold text-[#0f172a]">
+              <h1 className="mt-4 font-display text-[22px] font-bold text-cleo-ink">
                 Create a Parent PIN
               </h1>
-              <p className="mt-1.5 text-[13.5px] leading-relaxed text-[#52637a]">
+              <p className="mt-1.5 text-[13.5px] leading-relaxed text-cleo-muted">
                 Lock Cleo&apos;s settings so only a parent or grown-up can
                 manage AI endpoints and API keys.
               </p>
@@ -394,7 +396,7 @@ export function ParentSettingsClient({
               <div>
                 <label
                   htmlFor="setup-pin"
-                  className="block text-[12.5px] font-semibold text-[#0f172a]"
+                  className="block text-[12.5px] font-semibold text-cleo-ink"
                 >
                   Parent PIN (4–6 digits)
                 </label>
@@ -411,14 +413,14 @@ export function ParentSettingsClient({
                   }
                   placeholder="••••"
                   required
-                  className="mt-1.5 w-full rounded-[12px] border border-[#e1eaf6] bg-[#fcfdff] px-3.5 py-2.5 text-[15px] tracking-[0.25em] text-[#0f172a] focus:border-[#3b82f6] focus:ring-2 focus:ring-[#3b82f6]/15 focus:outline-none"
+                  className="mt-1.5 w-full rounded-[12px] border border-cleo-border bg-cleo-canvas px-3.5 py-2.5 text-[15px] tracking-[0.25em] text-cleo-ink focus:border-cleo-blue focus:ring-2 focus:ring-cleo-blue/15 focus:outline-none"
                 />
               </div>
 
               <div>
                 <label
                   htmlFor="setup-confirm-pin"
-                  className="block text-[12.5px] font-semibold text-[#0f172a]"
+                  className="block text-[12.5px] font-semibold text-cleo-ink"
                 >
                   Confirm Parent PIN
                 </label>
@@ -437,14 +439,14 @@ export function ParentSettingsClient({
                   }
                   placeholder="••••"
                   required
-                  className="mt-1.5 w-full rounded-[12px] border border-[#e1eaf6] bg-[#fcfdff] px-3.5 py-2.5 text-[15px] tracking-[0.25em] text-[#0f172a] focus:border-[#3b82f6] focus:ring-2 focus:ring-[#3b82f6]/15 focus:outline-none"
+                  className="mt-1.5 w-full rounded-[12px] border border-cleo-border bg-cleo-canvas px-3.5 py-2.5 text-[15px] tracking-[0.25em] text-cleo-ink focus:border-cleo-blue focus:ring-2 focus:ring-cleo-blue/15 focus:outline-none"
                 />
               </div>
 
               {authError && (
                 <p
                   role="alert"
-                  className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-[12.5px] text-rose-700"
+                  className="rounded-xl border border-cleo-danger-border bg-cleo-danger-bg px-3 py-2 text-[12.5px] text-cleo-danger-ink"
                 >
                   {authError}
                 </p>
@@ -453,22 +455,22 @@ export function ParentSettingsClient({
               <button
                 type="submit"
                 disabled={authBusy}
-                className="w-full cursor-pointer rounded-[12px] bg-[#3b82f6] px-4 py-2.5 text-[13.5px] font-semibold text-white transition-colors hover:bg-[#2563eb] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3b82f6] disabled:cursor-not-allowed disabled:opacity-50"
+                className="w-full cursor-pointer rounded-[12px] bg-cleo-blue-solid px-4 py-2.5 text-[13.5px] font-semibold text-white transition-colors hover:bg-cleo-blue-solid-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cleo-blue disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {authBusy ? "Saving PIN…" : "Set PIN & Continue"}
               </button>
             </form>
           </section>
         ) : !unlocked ? (
-          <section className="mx-auto max-w-[440px] rounded-[20px] border border-[#e1eaf6] bg-white p-7 shadow-[0_8px_24px_-12px_rgba(15,23,42,0.08)]">
+          <section className="mx-auto max-w-[440px] rounded-[20px] border border-cleo-border bg-cleo-surface p-7 shadow-[0_8px_24px_-12px_var(--cleo-shadow)]">
             <div className="flex flex-col items-center text-center">
-              <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#eff6ff] text-[#3b82f6]">
+              <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-cleo-tint text-cleo-blue">
                 <LockIcon className="h-5 w-5" />
               </div>
-              <h1 className="mt-4 font-display text-[22px] font-bold text-[#0f172a]">
+              <h1 className="mt-4 font-display text-[22px] font-bold text-cleo-ink">
                 Parent Settings Locked
               </h1>
-              <p className="mt-1.5 text-[13.5px] leading-relaxed text-[#52637a]">
+              <p className="mt-1.5 text-[13.5px] leading-relaxed text-cleo-muted">
                 Enter your Parent PIN to configure Cleo&apos;s AI endpoints.
               </p>
             </div>
@@ -477,7 +479,7 @@ export function ParentSettingsClient({
               <div>
                 <label
                   htmlFor="unlock-pin"
-                  className="block text-[12.5px] font-semibold text-[#0f172a]"
+                  className="block text-[12.5px] font-semibold text-cleo-ink"
                 >
                   Parent PIN
                 </label>
@@ -493,14 +495,14 @@ export function ParentSettingsClient({
                   }
                   placeholder="••••"
                   required
-                  className="mt-1.5 w-full rounded-[12px] border border-[#e1eaf6] bg-[#fcfdff] px-3.5 py-2.5 text-[15px] tracking-[0.25em] text-[#0f172a] focus:border-[#3b82f6] focus:ring-2 focus:ring-[#3b82f6]/15 focus:outline-none"
+                  className="mt-1.5 w-full rounded-[12px] border border-cleo-border bg-cleo-canvas px-3.5 py-2.5 text-[15px] tracking-[0.25em] text-cleo-ink focus:border-cleo-blue focus:ring-2 focus:ring-cleo-blue/15 focus:outline-none"
                 />
               </div>
 
               {authError && (
                 <p
                   role="alert"
-                  className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-[12.5px] text-rose-700"
+                  className="rounded-xl border border-cleo-danger-border bg-cleo-danger-bg px-3 py-2 text-[12.5px] text-cleo-danger-ink"
                 >
                   {authError}
                 </p>
@@ -509,7 +511,7 @@ export function ParentSettingsClient({
               <button
                 type="submit"
                 disabled={authBusy || unlockPin.length < 4}
-                className="w-full cursor-pointer rounded-[12px] bg-[#3b82f6] px-4 py-2.5 text-[13.5px] font-semibold text-white transition-colors hover:bg-[#2563eb] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3b82f6] disabled:cursor-not-allowed disabled:opacity-50"
+                className="w-full cursor-pointer rounded-[12px] bg-cleo-blue-solid px-4 py-2.5 text-[13.5px] font-semibold text-white transition-colors hover:bg-cleo-blue-solid-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cleo-blue disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {authBusy ? "Unlocking…" : "Unlock Settings"}
               </button>
@@ -518,10 +520,10 @@ export function ParentSettingsClient({
         ) : (
           <div className="space-y-6">
             <div>
-              <h1 className="font-display text-[26px] font-bold tracking-[-0.4px] text-[#0f172a]">
+              <h1 className="font-display text-[26px] font-bold tracking-[-0.4px] text-cleo-ink">
                 Parent Settings
               </h1>
-              <p className="mt-1 text-[14px] text-[#52637a]">
+              <p className="mt-1 text-[14px] text-cleo-muted">
                 Connect Cleo to an AI endpoint. API keys are stored only on the
                 server and never shared with the browser.
               </p>
@@ -530,21 +532,21 @@ export function ParentSettingsClient({
             {/* Ollama Cloud Endpoint Card */}
             <section
               aria-labelledby="ollama-cloud-heading"
-              className="rounded-[20px] border border-[#e1eaf6] bg-white p-6 shadow-[0_8px_24px_-12px_rgba(15,23,42,0.06)]"
+              className="rounded-[20px] border border-cleo-border bg-cleo-surface p-6 shadow-[0_8px_24px_-12px_var(--cleo-shadow)]"
             >
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="flex items-start gap-3">
-                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#eff6ff] text-[#3b82f6]">
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-cleo-tint text-cleo-blue">
                     <CloudIcon className="h-5 w-5" />
                   </div>
                   <div>
                     <h2
                       id="ollama-cloud-heading"
-                      className="font-display text-[17px] font-bold text-[#0f172a]"
+                      className="font-display text-[17px] font-bold text-cleo-ink"
                     >
                       Ollama Cloud
                     </h2>
-                    <p className="mt-0.5 text-[13px] text-[#52637a]">
+                    <p className="mt-0.5 text-[13px] text-cleo-muted">
                       Connect Cleo to Gemma 4 31B via Ollama Cloud.
                     </p>
                   </div>
@@ -553,8 +555,8 @@ export function ParentSettingsClient({
                 <span
                   className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[12px] font-semibold ${
                     ollama?.configured
-                      ? "bg-emerald-50 text-emerald-700"
-                      : "bg-[#f1f5f9] text-[#52637a]"
+                      ? "bg-cleo-success-bg text-cleo-success-ink"
+                      : "bg-cleo-neutral-badge-bg text-cleo-muted"
                   }`}
                 >
                   <span
@@ -566,18 +568,18 @@ export function ParentSettingsClient({
                 </span>
               </div>
 
-              <dl className="mt-5 grid grid-cols-1 gap-3 rounded-[14px] border border-[#e1eaf6] bg-[#f6f9fd] p-3.5 text-[12.5px] sm:grid-cols-2">
+              <dl className="mt-5 grid grid-cols-1 gap-3 rounded-[14px] border border-cleo-border bg-cleo-sidebar p-3.5 text-[12.5px] sm:grid-cols-2">
                 <div>
-                  <dt className="font-medium text-[#52637a]">Endpoint</dt>
-                  <dd className="mt-0.5 font-mono text-[#0f172a]">
+                  <dt className="font-medium text-cleo-muted">Endpoint</dt>
+                  <dd className="mt-0.5 font-mono text-cleo-ink">
                     {ollama?.baseUrl ?? "https://ollama.com/api"}
                   </dd>
                 </div>
                 <div>
-                  <dt className="font-medium text-[#52637a]">Active Model</dt>
-                  <dd className="mt-0.5 font-medium text-[#0f172a]">
+                  <dt className="font-medium text-cleo-muted">Active Model</dt>
+                  <dd className="mt-0.5 font-medium text-cleo-ink">
                     Gemma 4 31B{" "}
-                    <span className="font-mono text-[#52637a]">
+                    <span className="font-mono text-cleo-muted">
                       ({ollama?.model ?? "gemma4:31b"})
                     </span>
                   </dd>
@@ -585,8 +587,8 @@ export function ParentSettingsClient({
               </dl>
 
               {ollama?.configured && (
-                <p className="mt-3.5 flex items-center gap-1.5 text-[12.5px] text-[#52637a]">
-                  <ShieldCheckIcon className="h-3.5 w-3.5 text-[#3b82f6]" />
+                <p className="mt-3.5 flex items-center gap-1.5 text-[12.5px] text-cleo-muted">
+                  <ShieldCheckIcon className="h-3.5 w-3.5 text-cleo-blue" />
                   <span>
                     API key configured ({ollama.keyHint ?? "••••"}) via{" "}
                     {ollama.source === "env"
@@ -601,7 +603,7 @@ export function ParentSettingsClient({
                 <div>
                   <label
                     htmlFor="ollama-api-key"
-                    className="block text-[12.5px] font-semibold text-[#0f172a]"
+                    className="block text-[12.5px] font-semibold text-cleo-ink"
                   >
                     Ollama Cloud API Key
                   </label>
@@ -616,7 +618,7 @@ export function ParentSettingsClient({
                         ? "Enter a new key to replace the saved key"
                         : "Paste your Ollama Cloud API key"
                     }
-                    className="mt-1.5 w-full rounded-[12px] border border-[#e1eaf6] bg-[#fcfdff] px-3.5 py-2.5 font-mono text-[13.5px] text-[#0f172a] placeholder:font-sans placeholder:text-[#52637a]/80 focus:border-[#3b82f6] focus:ring-2 focus:ring-[#3b82f6]/15 focus:outline-none"
+                    className="mt-1.5 w-full rounded-[12px] border border-cleo-border bg-cleo-canvas px-3.5 py-2.5 font-mono text-[13.5px] text-cleo-ink placeholder:font-sans placeholder:text-cleo-muted/80 focus:border-cleo-blue focus:ring-2 focus:ring-cleo-blue/15 focus:outline-none"
                   />
                 </div>
 
@@ -625,8 +627,8 @@ export function ParentSettingsClient({
                     role="status"
                     className={`rounded-xl border px-3.5 py-2.5 text-[12.5px] ${
                       endpointNotice.tone === "success"
-                        ? "border-emerald-200 bg-emerald-50 text-emerald-800"
-                        : "border-rose-200 bg-rose-50 text-rose-700"
+                        ? "border-cleo-success-border bg-cleo-success-bg text-cleo-success-ink"
+                        : "border-cleo-danger-border bg-cleo-danger-bg text-cleo-danger-ink"
                     }`}
                   >
                     {endpointNotice.text}
@@ -637,7 +639,7 @@ export function ParentSettingsClient({
                   <button
                     type="submit"
                     disabled={saveBusy || apiKeyInput.trim().length === 0}
-                    className="cursor-pointer rounded-[12px] bg-[#3b82f6] px-4 py-2 text-[13px] font-semibold text-white transition-colors hover:bg-[#2563eb] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3b82f6] disabled:cursor-not-allowed disabled:opacity-50"
+                    className="cursor-pointer rounded-[12px] bg-cleo-blue-solid px-4 py-2 text-[13px] font-semibold text-white transition-colors hover:bg-cleo-blue-solid-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cleo-blue disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     {saveBusy ? "Saving…" : "Save API Key"}
                   </button>
@@ -649,7 +651,7 @@ export function ParentSettingsClient({
                       testBusy ||
                       (!ollama?.configured && apiKeyInput.trim().length === 0)
                     }
-                    className="cursor-pointer rounded-[12px] border border-[#e1eaf6] bg-white px-4 py-2 text-[13px] font-semibold text-[#0f172a] transition-colors hover:border-[#3b82f6]/40 hover:bg-[#f6f9fd] focus-visible:outline-2 focus-visible:outline-[#3b82f6] disabled:cursor-not-allowed disabled:opacity-50"
+                    className="cursor-pointer rounded-[12px] border border-cleo-border bg-cleo-surface px-4 py-2 text-[13px] font-semibold text-cleo-ink transition-colors hover:border-cleo-blue/40 hover:bg-cleo-active focus-visible:outline-2 focus-visible:outline-cleo-blue disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     {testBusy ? "Testing…" : "Test Connection"}
                   </button>
@@ -659,7 +661,7 @@ export function ParentSettingsClient({
                       type="button"
                       onClick={() => void handleRemoveApiKey()}
                       disabled={saveBusy}
-                      className="ml-auto cursor-pointer rounded-[12px] px-3 py-2 text-[12.5px] font-medium text-rose-600 transition-colors hover:bg-rose-50 focus-visible:outline-2 focus-visible:outline-rose-500 disabled:opacity-50"
+                      className="ml-auto cursor-pointer rounded-[12px] px-3 py-2 text-[12.5px] font-medium text-cleo-danger transition-colors hover:bg-cleo-danger-bg focus-visible:outline-2 focus-visible:outline-cleo-danger disabled:opacity-50"
                     >
                       Remove Key
                     </button>
@@ -671,15 +673,15 @@ export function ParentSettingsClient({
             {/* Change Parent PIN Card */}
             <section
               aria-labelledby="parent-pin-heading"
-              className="rounded-[20px] border border-[#e1eaf6] bg-white p-6 shadow-[0_8px_24px_-12px_rgba(15,23,42,0.06)]"
+              className="rounded-[20px] border border-cleo-border bg-cleo-surface p-6 shadow-[0_8px_24px_-12px_var(--cleo-shadow)]"
             >
               <h2
                 id="parent-pin-heading"
-                className="font-display text-[17px] font-bold text-[#0f172a]"
+                className="font-display text-[17px] font-bold text-cleo-ink"
               >
                 Change Parent PIN
               </h2>
-              <p className="mt-0.5 text-[13px] text-[#52637a]">
+              <p className="mt-0.5 text-[13px] text-cleo-muted">
                 {pinFromEnv
                   ? "Currently using CLEO_PARENT_PIN from your environment. Saving a new PIN here will override it."
                   : "Update the 4–6 digit PIN required to unlock Parent Settings."}
@@ -690,7 +692,7 @@ export function ParentSettingsClient({
                   <div>
                     <label
                       htmlFor="current-pin"
-                      className="block text-[12px] font-semibold text-[#0f172a]"
+                      className="block text-[12px] font-semibold text-cleo-ink"
                     >
                       Current PIN
                     </label>
@@ -708,14 +710,14 @@ export function ParentSettingsClient({
                       }
                       placeholder="••••"
                       required
-                      className="mt-1 w-full rounded-[10px] border border-[#e1eaf6] bg-[#fcfdff] px-3 py-2 text-[14px] tracking-[0.2em] text-[#0f172a] focus:border-[#3b82f6] focus:outline-none"
+                      className="mt-1 w-full rounded-[10px] border border-cleo-border bg-cleo-canvas px-3 py-2 text-[14px] tracking-[0.2em] text-cleo-ink focus:border-cleo-blue focus:outline-none"
                     />
                   </div>
 
                   <div>
                     <label
                       htmlFor="new-pin"
-                      className="block text-[12px] font-semibold text-[#0f172a]"
+                      className="block text-[12px] font-semibold text-cleo-ink"
                     >
                       New PIN
                     </label>
@@ -731,14 +733,14 @@ export function ParentSettingsClient({
                       }
                       placeholder="••••"
                       required
-                      className="mt-1 w-full rounded-[10px] border border-[#e1eaf6] bg-[#fcfdff] px-3 py-2 text-[14px] tracking-[0.2em] text-[#0f172a] focus:border-[#3b82f6] focus:outline-none"
+                      className="mt-1 w-full rounded-[10px] border border-cleo-border bg-cleo-canvas px-3 py-2 text-[14px] tracking-[0.2em] text-cleo-ink focus:border-cleo-blue focus:outline-none"
                     />
                   </div>
 
                   <div>
                     <label
                       htmlFor="confirm-new-pin"
-                      className="block text-[12px] font-semibold text-[#0f172a]"
+                      className="block text-[12px] font-semibold text-cleo-ink"
                     >
                       Confirm New PIN
                     </label>
@@ -756,7 +758,7 @@ export function ParentSettingsClient({
                       }
                       placeholder="••••"
                       required
-                      className="mt-1 w-full rounded-[10px] border border-[#e1eaf6] bg-[#fcfdff] px-3 py-2 text-[14px] tracking-[0.2em] text-[#0f172a] focus:border-[#3b82f6] focus:outline-none"
+                      className="mt-1 w-full rounded-[10px] border border-cleo-border bg-cleo-canvas px-3 py-2 text-[14px] tracking-[0.2em] text-cleo-ink focus:border-cleo-blue focus:outline-none"
                     />
                   </div>
                 </div>
@@ -766,8 +768,8 @@ export function ParentSettingsClient({
                     role="status"
                     className={`rounded-xl border px-3.5 py-2 text-[12.5px] ${
                       pinNotice.tone === "success"
-                        ? "border-emerald-200 bg-emerald-50 text-emerald-800"
-                        : "border-rose-200 bg-rose-50 text-rose-700"
+                        ? "border-cleo-success-border bg-cleo-success-bg text-cleo-success-ink"
+                        : "border-cleo-danger-border bg-cleo-danger-bg text-cleo-danger-ink"
                     }`}
                   >
                     {pinNotice.text}
@@ -777,7 +779,7 @@ export function ParentSettingsClient({
                 <button
                   type="submit"
                   disabled={pinBusy}
-                  className="cursor-pointer rounded-[12px] border border-[#e1eaf6] bg-white px-4 py-2 text-[13px] font-semibold text-[#0f172a] transition-colors hover:border-[#3b82f6]/40 hover:bg-[#f6f9fd] focus-visible:outline-2 focus-visible:outline-[#3b82f6] disabled:cursor-not-allowed disabled:opacity-50"
+                  className="cursor-pointer rounded-[12px] border border-cleo-border bg-cleo-surface px-4 py-2 text-[13px] font-semibold text-cleo-ink transition-colors hover:border-cleo-blue/40 hover:bg-cleo-active focus-visible:outline-2 focus-visible:outline-cleo-blue disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   {pinBusy ? "Updating…" : "Update Parent PIN"}
                 </button>

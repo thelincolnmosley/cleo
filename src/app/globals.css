@@ -1,18 +1,372 @@
 @import "tailwindcss";
 
+:root {
+  color-scheme: light dark;
+
+  --cleo-canvas-light: #fcfdff;
+  --cleo-canvas-dark: #0b1120;
+  --cleo-sidebar-light: #f6f9fd;
+  --cleo-sidebar-dark: #0f172a;
+  --cleo-surface-light: #ffffff;
+  --cleo-surface-dark: #162033;
+  --cleo-surface-elevated-light: #ffffff;
+  --cleo-surface-elevated-dark: #1c2940;
+  --cleo-border-light: #e1eaf6;
+  --cleo-border-dark: #24344d;
+  --cleo-active-light: #edf3fb;
+  --cleo-active-dark: #1e2f4a;
+  --cleo-tint-light: #eff6ff;
+  --cleo-tint-dark: #172a4a;
+  --cleo-blue-light: #3b82f6;
+  --cleo-blue-dark: #60a5fa;
+  --cleo-blue-hover-light: #2563eb;
+  --cleo-blue-hover-dark: #3b82f6;
+  --cleo-blue-strong-light: #2563eb;
+  --cleo-blue-strong-dark: #93c5fd;
+  --cleo-blue-solid-light: #3b82f6;
+  --cleo-blue-solid-dark: #2563eb;
+  --cleo-blue-solid-hover-light: #2563eb;
+  --cleo-blue-solid-hover-dark: #1d4ed8;
+  --cleo-ink-light: #0f172a;
+  --cleo-ink-dark: #f1f5f9;
+  --cleo-ink-secondary-light: #334155;
+  --cleo-ink-secondary-dark: #cbd5e1;
+  --cleo-muted-light: #52637a;
+  --cleo-muted-dark: #94a3b8;
+  --cleo-code-bg-light: #edf3fb;
+  --cleo-code-bg-dark: #1e293b;
+  --cleo-code-ink-light: #1e3a8a;
+  --cleo-code-ink-dark: #93c5fd;
+  --cleo-danger-light: #e11d48;
+  --cleo-danger-dark: #fb7185;
+  --cleo-danger-bg-light: #fff1f2;
+  --cleo-danger-bg-dark: #3b121e;
+  --cleo-danger-border-light: #fecdd3;
+  --cleo-danger-border-dark: #7f1d3a;
+  --cleo-danger-ink-light: #be123c;
+  --cleo-danger-ink-dark: #fda4af;
+  --cleo-success-bg-light: #ecfdf5;
+  --cleo-success-bg-dark: #0d2f24;
+  --cleo-success-border-light: #a7f3d0;
+  --cleo-success-border-dark: #14533c;
+  --cleo-success-ink-light: #065f46;
+  --cleo-success-ink-dark: #6ee7b7;
+  --cleo-neutral-badge-bg-light: #f1f5f9;
+  --cleo-neutral-badge-bg-dark: #1e293b;
+  --cleo-shadow-light: rgb(15 23 42 / 0.12);
+  --cleo-shadow-dark: rgb(2 6 23 / 0.5);
+  --cleo-backdrop-light: rgb(15 23 42 / 0.3);
+  --cleo-backdrop-dark: rgb(2 6 23 / 0.65);
+  --cleo-scrollbar-track-light: #f1f5f9;
+  --cleo-scrollbar-track-dark: #0f172a;
+  --cleo-scrollbar-thumb-light: #94a3b8;
+  --cleo-scrollbar-thumb-dark: #475569;
+
+  /* Default semantic tokens (fallback for browsers without light-dark()) */
+  --cleo-canvas: var(--cleo-canvas-light);
+  --cleo-sidebar: var(--cleo-sidebar-light);
+  --cleo-surface: var(--cleo-surface-light);
+  --cleo-surface-elevated: var(--cleo-surface-elevated-light);
+  --cleo-border: var(--cleo-border-light);
+  --cleo-active: var(--cleo-active-light);
+  --cleo-tint: var(--cleo-tint-light);
+  --cleo-blue: var(--cleo-blue-light);
+  --cleo-blue-hover: var(--cleo-blue-hover-light);
+  --cleo-blue-strong: var(--cleo-blue-strong-light);
+  --cleo-blue-solid: var(--cleo-blue-solid-light);
+  --cleo-blue-solid-hover: var(--cleo-blue-solid-hover-light);
+  --cleo-ink: var(--cleo-ink-light);
+  --cleo-ink-secondary: var(--cleo-ink-secondary-light);
+  --cleo-muted: var(--cleo-muted-light);
+  --cleo-code-bg: var(--cleo-code-bg-light);
+  --cleo-code-ink: var(--cleo-code-ink-light);
+  --cleo-danger: var(--cleo-danger-light);
+  --cleo-danger-bg: var(--cleo-danger-bg-light);
+  --cleo-danger-border: var(--cleo-danger-border-light);
+  --cleo-danger-ink: var(--cleo-danger-ink-light);
+  --cleo-success-bg: var(--cleo-success-bg-light);
+  --cleo-success-border: var(--cleo-success-border-light);
+  --cleo-success-ink: var(--cleo-success-ink-light);
+  --cleo-neutral-badge-bg: var(--cleo-neutral-badge-bg-light);
+  --cleo-shadow: var(--cleo-shadow-light);
+  --cleo-backdrop: var(--cleo-backdrop-light);
+  --cleo-scrollbar-track: var(--cleo-scrollbar-track-light);
+  --cleo-scrollbar-thumb: var(--cleo-scrollbar-thumb-light);
+
+  @media (prefers-color-scheme: dark) {
+    --cleo-canvas: var(--cleo-canvas-dark);
+    --cleo-sidebar: var(--cleo-sidebar-dark);
+    --cleo-surface: var(--cleo-surface-dark);
+    --cleo-surface-elevated: var(--cleo-surface-elevated-dark);
+    --cleo-border: var(--cleo-border-dark);
+    --cleo-active: var(--cleo-active-dark);
+    --cleo-tint: var(--cleo-tint-dark);
+    --cleo-blue: var(--cleo-blue-dark);
+    --cleo-blue-hover: var(--cleo-blue-hover-dark);
+    --cleo-blue-strong: var(--cleo-blue-strong-dark);
+    --cleo-blue-solid: var(--cleo-blue-solid-dark);
+    --cleo-blue-solid-hover: var(--cleo-blue-solid-hover-dark);
+    --cleo-ink: var(--cleo-ink-dark);
+    --cleo-ink-secondary: var(--cleo-ink-secondary-dark);
+    --cleo-muted: var(--cleo-muted-dark);
+    --cleo-code-bg: var(--cleo-code-bg-dark);
+    --cleo-code-ink: var(--cleo-code-ink-dark);
+    --cleo-danger: var(--cleo-danger-dark);
+    --cleo-danger-bg: var(--cleo-danger-bg-dark);
+    --cleo-danger-border: var(--cleo-danger-border-dark);
+    --cleo-danger-ink: var(--cleo-danger-ink-dark);
+    --cleo-success-bg: var(--cleo-success-bg-dark);
+    --cleo-success-border: var(--cleo-success-border-dark);
+    --cleo-success-ink: var(--cleo-success-ink-dark);
+    --cleo-neutral-badge-bg: var(--cleo-neutral-badge-bg-dark);
+    --cleo-shadow: var(--cleo-shadow-dark);
+    --cleo-backdrop: var(--cleo-backdrop-dark);
+    --cleo-scrollbar-track: var(--cleo-scrollbar-track-dark);
+    --cleo-scrollbar-thumb: var(--cleo-scrollbar-thumb-dark);
+  }
+
+  &:has(> head > meta[name="color-scheme"][content="dark"]) {
+    color-scheme: dark;
+    --cleo-canvas: var(--cleo-canvas-dark);
+    --cleo-sidebar: var(--cleo-sidebar-dark);
+    --cleo-surface: var(--cleo-surface-dark);
+    --cleo-surface-elevated: var(--cleo-surface-elevated-dark);
+    --cleo-border: var(--cleo-border-dark);
+    --cleo-active: var(--cleo-active-dark);
+    --cleo-tint: var(--cleo-tint-dark);
+    --cleo-blue: var(--cleo-blue-dark);
+    --cleo-blue-hover: var(--cleo-blue-hover-dark);
+    --cleo-blue-strong: var(--cleo-blue-strong-dark);
+    --cleo-blue-solid: var(--cleo-blue-solid-dark);
+    --cleo-blue-solid-hover: var(--cleo-blue-solid-hover-dark);
+    --cleo-ink: var(--cleo-ink-dark);
+    --cleo-ink-secondary: var(--cleo-ink-secondary-dark);
+    --cleo-muted: var(--cleo-muted-dark);
+    --cleo-code-bg: var(--cleo-code-bg-dark);
+    --cleo-code-ink: var(--cleo-code-ink-dark);
+    --cleo-danger: var(--cleo-danger-dark);
+    --cleo-danger-bg: var(--cleo-danger-bg-dark);
+    --cleo-danger-border: var(--cleo-danger-border-dark);
+    --cleo-danger-ink: var(--cleo-danger-ink-dark);
+    --cleo-success-bg: var(--cleo-success-bg-dark);
+    --cleo-success-border: var(--cleo-success-border-dark);
+    --cleo-success-ink: var(--cleo-success-ink-dark);
+    --cleo-neutral-badge-bg: var(--cleo-neutral-badge-bg-dark);
+    --cleo-shadow: var(--cleo-shadow-dark);
+    --cleo-backdrop: var(--cleo-backdrop-dark);
+    --cleo-scrollbar-track: var(--cleo-scrollbar-track-dark);
+    --cleo-scrollbar-thumb: var(--cleo-scrollbar-thumb-dark);
+  }
+
+  &:has(> head > meta[name="color-scheme"][content="light"]) {
+    color-scheme: light;
+    --cleo-canvas: var(--cleo-canvas-light);
+    --cleo-sidebar: var(--cleo-sidebar-light);
+    --cleo-surface: var(--cleo-surface-light);
+    --cleo-surface-elevated: var(--cleo-surface-elevated-light);
+    --cleo-border: var(--cleo-border-light);
+    --cleo-active: var(--cleo-active-light);
+    --cleo-tint: var(--cleo-tint-light);
+    --cleo-blue: var(--cleo-blue-light);
+    --cleo-blue-hover: var(--cleo-blue-hover-light);
+    --cleo-blue-strong: var(--cleo-blue-strong-light);
+    --cleo-blue-solid: var(--cleo-blue-solid-light);
+    --cleo-blue-solid-hover: var(--cleo-blue-solid-hover-light);
+    --cleo-ink: var(--cleo-ink-light);
+    --cleo-ink-secondary: var(--cleo-ink-secondary-light);
+    --cleo-muted: var(--cleo-muted-light);
+    --cleo-code-bg: var(--cleo-code-bg-light);
+    --cleo-code-ink: var(--cleo-code-ink-light);
+    --cleo-danger: var(--cleo-danger-light);
+    --cleo-danger-bg: var(--cleo-danger-bg-light);
+    --cleo-danger-border: var(--cleo-danger-border-light);
+    --cleo-danger-ink: var(--cleo-danger-ink-light);
+    --cleo-success-bg: var(--cleo-success-bg-light);
+    --cleo-success-border: var(--cleo-success-border-light);
+    --cleo-success-ink: var(--cleo-success-ink-light);
+    --cleo-neutral-badge-bg: var(--cleo-neutral-badge-bg-light);
+    --cleo-shadow: var(--cleo-shadow-light);
+    --cleo-backdrop: var(--cleo-backdrop-light);
+    --cleo-scrollbar-track: var(--cleo-scrollbar-track-light);
+    --cleo-scrollbar-thumb: var(--cleo-scrollbar-thumb-light);
+  }
+
+  @supports (color: light-dark(white, black)) {
+    --cleo-canvas: light-dark(
+      var(--cleo-canvas-light),
+      var(--cleo-canvas-dark)
+    );
+    --cleo-sidebar: light-dark(
+      var(--cleo-sidebar-light),
+      var(--cleo-sidebar-dark)
+    );
+    --cleo-surface: light-dark(
+      var(--cleo-surface-light),
+      var(--cleo-surface-dark)
+    );
+    --cleo-surface-elevated: light-dark(
+      var(--cleo-surface-elevated-light),
+      var(--cleo-surface-elevated-dark)
+    );
+    --cleo-border: light-dark(
+      var(--cleo-border-light),
+      var(--cleo-border-dark)
+    );
+    --cleo-active: light-dark(
+      var(--cleo-active-light),
+      var(--cleo-active-dark)
+    );
+    --cleo-tint: light-dark(var(--cleo-tint-light), var(--cleo-tint-dark));
+    --cleo-blue: light-dark(var(--cleo-blue-light), var(--cleo-blue-dark));
+    --cleo-blue-hover: light-dark(
+      var(--cleo-blue-hover-light),
+      var(--cleo-blue-hover-dark)
+    );
+    --cleo-blue-strong: light-dark(
+      var(--cleo-blue-strong-light),
+      var(--cleo-blue-strong-dark)
+    );
+    --cleo-blue-solid: light-dark(
+      var(--cleo-blue-solid-light),
+      var(--cleo-blue-solid-dark)
+    );
+    --cleo-blue-solid-hover: light-dark(
+      var(--cleo-blue-solid-hover-light),
+      var(--cleo-blue-solid-hover-dark)
+    );
+    --cleo-ink: light-dark(var(--cleo-ink-light), var(--cleo-ink-dark));
+    --cleo-ink-secondary: light-dark(
+      var(--cleo-ink-secondary-light),
+      var(--cleo-ink-secondary-dark)
+    );
+    --cleo-muted: light-dark(var(--cleo-muted-light), var(--cleo-muted-dark));
+    --cleo-code-bg: light-dark(
+      var(--cleo-code-bg-light),
+      var(--cleo-code-bg-dark)
+    );
+    --cleo-code-ink: light-dark(
+      var(--cleo-code-ink-light),
+      var(--cleo-code-ink-dark)
+    );
+    --cleo-danger: light-dark(
+      var(--cleo-danger-light),
+      var(--cleo-danger-dark)
+    );
+    --cleo-danger-bg: light-dark(
+      var(--cleo-danger-bg-light),
+      var(--cleo-danger-bg-dark)
+    );
+    --cleo-danger-border: light-dark(
+      var(--cleo-danger-border-light),
+      var(--cleo-danger-border-dark)
+    );
+    --cleo-danger-ink: light-dark(
+      var(--cleo-danger-ink-light),
+      var(--cleo-danger-ink-dark)
+    );
+    --cleo-success-bg: light-dark(
+      var(--cleo-success-bg-light),
+      var(--cleo-success-bg-dark)
+    );
+    --cleo-success-border: light-dark(
+      var(--cleo-success-border-light),
+      var(--cleo-success-border-dark)
+    );
+    --cleo-success-ink: light-dark(
+      var(--cleo-success-ink-light),
+      var(--cleo-success-ink-dark)
+    );
+    --cleo-neutral-badge-bg: light-dark(
+      var(--cleo-neutral-badge-bg-light),
+      var(--cleo-neutral-badge-bg-dark)
+    );
+    --cleo-shadow: light-dark(
+      var(--cleo-shadow-light),
+      var(--cleo-shadow-dark)
+    );
+    --cleo-backdrop: light-dark(
+      var(--cleo-backdrop-light),
+      var(--cleo-backdrop-dark)
+    );
+    --cleo-scrollbar-track: light-dark(
+      var(--cleo-scrollbar-track-light),
+      var(--cleo-scrollbar-track-dark)
+    );
+    --cleo-scrollbar-thumb: light-dark(
+      var(--cleo-scrollbar-thumb-light),
+      var(--cleo-scrollbar-thumb-dark)
+    );
+  }
+
+  accent-color: var(--cleo-blue);
+  scrollbar-color: var(--cleo-scrollbar-thumb) var(--cleo-scrollbar-track);
+
+  @media (forced-colors: active) {
+    --cleo-canvas: Canvas;
+    --cleo-surface: Canvas;
+    --cleo-surface-elevated: Canvas;
+    --cleo-sidebar: Canvas;
+    --cleo-ink: CanvasText;
+    --cleo-ink-secondary: CanvasText;
+    --cleo-muted: GrayText;
+    --cleo-border: ButtonBorder;
+    --cleo-blue: Highlight;
+    --cleo-blue-strong: LinkText;
+  }
+}
+
 @theme inline {
-  --color-cleo-canvas: #fcfdff;
-  --color-cleo-sidebar: #f6f9fd;
-  --color-cleo-border: #e1eaf6;
-  --color-cleo-active: #edf3fb;
-  --color-cleo-tint: #eff6ff;
-  --color-cleo-blue: #3b82f6;
-  --color-cleo-blue-hover: #2563eb;
-  --color-cleo-ink: #0f172a;
-  --color-cleo-muted: #52637a;
+  --color-cleo-canvas: var(--cleo-canvas);
+  --color-cleo-sidebar: var(--cleo-sidebar);
+  --color-cleo-surface: var(--cleo-surface);
+  --color-cleo-surface-elevated: var(--cleo-surface-elevated);
+  --color-cleo-border: var(--cleo-border);
+  --color-cleo-active: var(--cleo-active);
+  --color-cleo-tint: var(--cleo-tint);
+  --color-cleo-blue: var(--cleo-blue);
+  --color-cleo-blue-hover: var(--cleo-blue-hover);
+  --color-cleo-blue-strong: var(--cleo-blue-strong);
+  --color-cleo-blue-solid: var(--cleo-blue-solid);
+  --color-cleo-blue-solid-hover: var(--cleo-blue-solid-hover);
+  --color-cleo-ink: var(--cleo-ink);
+  --color-cleo-ink-secondary: var(--cleo-ink-secondary);
+  --color-cleo-muted: var(--cleo-muted);
+  --color-cleo-code-bg: var(--cleo-code-bg);
+  --color-cleo-code-ink: var(--cleo-code-ink);
+  --color-cleo-danger: var(--cleo-danger);
+  --color-cleo-danger-bg: var(--cleo-danger-bg);
+  --color-cleo-danger-border: var(--cleo-danger-border);
+  --color-cleo-danger-ink: var(--cleo-danger-ink);
+  --color-cleo-success-bg: var(--cleo-success-bg);
+  --color-cleo-success-border: var(--cleo-success-border);
+  --color-cleo-success-ink: var(--cleo-success-ink);
+  --color-cleo-neutral-badge-bg: var(--cleo-neutral-badge-bg);
 
   --font-sans: var(--font-jakarta), "Plus Jakarta Sans", system-ui, sans-serif;
   --font-display: var(--font-nunito), "Nunito", system-ui, sans-serif;
+}
+
+/* CSS-only branching for non-color theme toggle elements (no style query dependency) */
+:root:has(> head > meta[name="color-scheme"][content="light"]) .cleo-if-dark {
+  display: none !important;
+}
+
+:root:has(> head > meta[name="color-scheme"][content="dark"]) .cleo-if-light {
+  display: none !important;
+}
+
+@media not (prefers-color-scheme: dark) {
+  :root:not(:has(> head > meta[name="color-scheme"][content="dark"]))
+    .cleo-if-dark {
+    display: none !important;
+  }
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not(:has(> head > meta[name="color-scheme"][content="light"]))
+    .cleo-if-light {
+    display: none !important;
+  }
 }
 
 /* Auto-sizing chat composer textarea (progressive enhancement via field-sizing) */
@@ -29,12 +383,12 @@
 [popover].cleo-menu-popover {
   margin: 0;
   padding: 0.375rem;
-  border: 1px solid #e1eaf6;
+  border: 1px solid var(--cleo-border);
   border-radius: 14px;
-  background: #ffffff;
+  background: var(--cleo-surface-elevated);
   box-shadow:
-    0 10px 28px -8px rgb(15 23 42 / 0.12),
-    0 2px 6px -1px rgb(15 23 42 / 0.05);
+    0 10px 28px -8px var(--cleo-shadow),
+    0 2px 6px -1px rgb(2 6 23 / 0.08);
   inset: auto;
 }
 
@@ -85,7 +439,7 @@
   text-align: center;
   font-size: 0.8125rem;
   font-weight: 700;
-  color: #3b82f6;
+  color: var(--cleo-blue);
 }
 
 [focusgroup~="menu"] button[aria-checked="true"]::before {
@@ -146,5 +500,68 @@
     transform-box: fill-box;
     transform-origin: center;
     animation: cleo-blink 5.5s ease-in-out infinite;
+  }
+}
+
+/* Native confirmation modal dialog (top layer, scroll containment, transitions) */
+dialog.cleo-dialog {
+  opacity: 0;
+  transition-property: opacity, transform, display, overlay;
+  transition-duration: 0.16s;
+  transition-timing-function: ease-out;
+  transition-behavior: allow-discrete;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  dialog.cleo-dialog {
+    transform: scale(0.96);
+  }
+}
+
+dialog.cleo-dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog.cleo-dialog::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
+  background-color: rgb(2 6 23 / 0);
+  backdrop-filter: blur(0px);
+  transition-property: background-color, backdrop-filter, display, overlay;
+  transition-duration: 0.16s;
+  transition-timing-function: ease-out;
+  transition-behavior: allow-discrete;
+}
+
+dialog.cleo-dialog[open]:where(:not([data-closing])) {
+  opacity: 1;
+
+  @starting-style {
+    opacity: 0;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    transform: scale(1);
+
+    @starting-style {
+      transform: scale(0.96);
+    }
+  }
+
+  &::backdrop {
+    background-color: var(--cleo-backdrop);
+    backdrop-filter: blur(2px);
+
+    @starting-style {
+      background-color: rgb(2 6 23 / 0);
+      backdrop-filter: blur(0px);
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  dialog.cleo-dialog,
+  dialog.cleo-dialog::backdrop {
+    transition-duration: 0.08s;
   }
 }

@@ -16,7 +16,7 @@ export function CleoMascot({
 
   return (
     <div
-      className={`inline-flex shrink-0 items-center justify-center bg-[#eff6ff] ${dimensions} ${radius} ${
+      className={`inline-flex shrink-0 items-center justify-center bg-cleo-tint ${dimensions} ${radius} ${
         mood === "thinking" ? "cleo-mascot-thinking" : ""
       } ${className}`}
       aria-hidden="true"

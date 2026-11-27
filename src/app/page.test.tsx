@@ -4,6 +4,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import Home from "@/app/page";
@@ -174,5 +175,168 @@ describe("Cleo web app prototype", () => {
     fireEvent.keyDown(textarea, { key: "Enter", keyCode: 229 });
 
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("cancels and confirms deleting an inactive chat and persists to localStorage", async () => {
+    render(<Home />);
+
+    const catsButton = screen.getByRole("button", {
+      name: /why do cats purr\?/i,
+    });
+    const catsRow = catsButton.closest("li");
+    expect(catsRow).not.toBeNull();
+
+    // Open confirmation dialog and cancel with "Keep chat"
+    fireEvent.click(
+      within(catsRow as HTMLElement).getByRole("button", {
+        name: /delete chat/i,
+      }),
+    );
+    const dialog = screen.getByRole("dialog", { name: /delete this chat\?/i });
+    expect(dialog).toBeVisible();
+    expect(within(dialog).getByText(/why do cats purr\?/i)).toBeInTheDocument();
+
+    fireEvent.click(within(dialog).getByRole("button", { name: /keep chat/i }));
+    expect(
+      screen.getByRole("button", { name: /why do cats purr\?/i }),
+    ).toBeInTheDocument();
+
+    // Open again and confirm deletion
+    fireEvent.click(
+      within(catsRow as HTMLElement).getByRole("button", {
+        name: /delete chat/i,
+      }),
+    );
+    const reopenedDialog = screen.getByRole("dialog", {
+      name: /delete this chat\?/i,
+    });
+    fireEvent.click(
+      within(reopenedDialog).getByRole("button", { name: /delete chat/i }),
+    );
+
+    expect(
+      screen.queryByRole("button", { name: /why do cats purr\?/i }),
+    ).not.toBeInTheDocument();
+
+    await waitFor(() => {
+      const saved = JSON.parse(
+        window.localStorage.getItem("cleo-prototype-threads-v1") ?? "[]",
+      ) as Array<{ title: string }>;
+      expect(saved.map((t) => t.title)).toEqual([
+        "New chat",
+        "A cloud who lost its rain",
+      ]);
+    });
+  });
+
+  it("switches to a remaining chat when deleting the currently active chat", () => {
+    render(<Home />);
+
+    const catsButton = screen.getByRole("button", {
+      name: /why do cats purr\?/i,
+    });
+    fireEvent.click(catsButton);
+    expect(
+      screen.getByText(/cats purr by vibrating the muscles/i),
+    ).toBeInTheDocument();
+
+    const catsRow = catsButton.closest("li") as HTMLElement;
+    fireEvent.click(
+      within(catsRow).getByRole("button", { name: /delete chat/i }),
+    );
+    const dialog = screen.getByRole("dialog", { name: /delete this chat\?/i });
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: /delete chat/i }),
+    );
+
+    expect(
+      screen.queryByRole("button", { name: /why do cats purr\?/i }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByText(/high above maple hill floated pip/i),
+    ).toBeInTheDocument();
+  });
+
+  it("resets to a fresh welcome screen when deleting all chats including the last non-empty chat", async () => {
+    render(<Home />);
+
+    const deleteButtons = () =>
+      screen.getAllByRole("button", { name: /^delete chat$/i });
+
+    // Delete all 3 initial threads ("New chat", "A cloud who lost its rain", "Why do cats purr?")
+    for (let i = 0; i < 3; i += 1) {
+      fireEvent.click(deleteButtons()[0]);
+      const dialog = screen.getByRole("dialog", {
+        name: /delete this chat\?/i,
+      });
+      fireEvent.click(
+        within(dialog).getByRole("button", { name: /delete chat/i }),
+      );
+    }
+
+    expect(
+      screen.getByRole("heading", { name: /ready to explore, grant\?/i }),
+    ).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: /^new chat$/i })).toHaveLength(
+      2,
+    );
+    // Single empty draft should not have a delete button
+    expect(
+      screen.queryByRole("button", { name: /^delete chat$/i }),
+    ).not.toBeInTheDocument();
+
+    await waitFor(() => {
+      const saved = JSON.parse(
+        window.localStorage.getItem("cleo-prototype-threads-v1") ?? "[]",
+      ) as Array<{ title: string; messages: unknown[] }>;
+      expect(saved).toHaveLength(1);
+      expect(saved[0].title).toBe("New chat");
+      expect(saved[0].messages).toEqual([]);
+    });
+  });
+
+  it("aborts an in-flight request when its chat is deleted without showing an error banner", async () => {
+    let capturedSignal: AbortSignal | undefined;
+
+    vi.spyOn(globalThis, "fetch").mockImplementationOnce(
+      (_input, init) =>
+        new Promise((_resolve, reject) => {
+          capturedSignal = init?.signal ?? undefined;
+          capturedSignal?.addEventListener("abort", () => {
+            reject(new DOMException("Aborted", "AbortError"));
+          });
+        }),
+    );
+
+    render(<Home />);
+
+    fireEvent.click(
+      screen.getByRole("button", { name: /story about a tiny cloud/i }),
+    );
+
+    expect(screen.getByText(/cleo is thinking…/i)).toBeInTheDocument();
+
+    const activeRow = screen
+      .getByRole("button", {
+        name: /story about a tiny cloud/i,
+        current: "page",
+      })
+      .closest("li") as HTMLElement;
+    fireEvent.click(
+      within(activeRow).getByRole("button", { name: /delete chat/i }),
+    );
+    const dialog = screen.getByRole("dialog", { name: /delete this chat\?/i });
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: /delete chat/i }),
+    );
+
+    expect(capturedSignal?.aborted).toBe(true);
+    await waitFor(() => {
+      expect(screen.queryByText(/cleo is thinking…/i)).not.toBeInTheDocument();
+    });
+    expect(
+      screen.queryByText(/couldn't reach its thinking cap/i),
+    ).not.toBeInTheDocument();
+    expect(screen.getByLabelText(/ask cleo anything/i)).not.toBeDisabled();
   });
 });

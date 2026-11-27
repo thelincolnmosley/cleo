@@ -205,17 +205,17 @@ export function ModelSelector({ value, onChange }: ModelSelectorProps) {
         onClick={handleTriggerClick}
         onKeyDown={handleTriggerKeyDown}
         {...triggerAttrs}
-        className="inline-flex cursor-pointer items-center gap-2 rounded-xl px-2.5 py-1.5 text-left transition-colors hover:bg-[#edf3fb]/80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3b82f6] aria-expanded:bg-[#edf3fb]"
+        className="inline-flex cursor-pointer items-center gap-2 rounded-xl px-2.5 py-1.5 text-left transition-colors hover:bg-cleo-active/80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cleo-blue aria-expanded:bg-cleo-active"
       >
         <span
-          className="h-2.5 w-2.5 shrink-0 rounded-full bg-[#3b82f6]"
+          className="h-2.5 w-2.5 shrink-0 rounded-full bg-cleo-blue"
           aria-hidden="true"
         />
-        <span className="font-display text-[15px] leading-5 font-bold text-[#0f172a]">
+        <span className="font-display text-[15px] leading-5 font-bold text-cleo-ink">
           {selectedModel.label}
         </span>
         <ChevronDownIcon
-          className={`h-2.5 w-2.5 text-[#52637a] transition-transform duration-150 ${
+          className={`h-2.5 w-2.5 text-cleo-muted transition-transform duration-150 ${
             expanded ? "rotate-180" : ""
           }`}
         />
@@ -248,13 +248,13 @@ export function ModelSelector({ value, onChange }: ModelSelectorProps) {
                   role="menuitemradio"
                   aria-checked={isSelected}
                   onClick={() => handleSelect(model.id)}
-                  className="w-full cursor-pointer rounded-[10px] px-2.5 py-2 text-left transition-colors hover:bg-[#edf3fb] focus-visible:bg-[#edf3fb] focus-visible:outline-none"
+                  className="w-full cursor-pointer rounded-[10px] px-2.5 py-2 text-left transition-colors hover:bg-cleo-active focus-visible:bg-cleo-active focus-visible:outline-none"
                 >
                   <span className="flex flex-col">
-                    <span className="font-display text-[13.5px] font-bold text-[#0f172a]">
+                    <span className="font-display text-[13.5px] font-bold text-cleo-ink">
                       {model.label}
                     </span>
-                    <span className="text-[11.5px] text-[#52637a]">
+                    <span className="text-[11.5px] text-cleo-muted">
                       {model.tagline}
                     </span>
                   </span>

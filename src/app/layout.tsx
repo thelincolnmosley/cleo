@@ -22,6 +22,8 @@ export const metadata: Metadata = {
     "A welcoming, playful, and kid-safe AI companion for chatting, stories, and curiosity.",
 };
 
+const COLOR_SCHEME_INIT_SCRIPT = `try{var t=localStorage.getItem("color-scheme");if(t==="light"||t==="dark"){var m=document.querySelector('meta[name="color-scheme"]');if(m)m.content=t;}}catch{}`;
+
 export default function RootLayout({
   children,
 }: Readonly<{
@@ -31,8 +33,19 @@ export default function RootLayout({
     <html
       lang="en"
       className={`${nunito.variable} ${plusJakartaSans.variable}`}
+      suppressHydrationWarning
     >
-      <body className="min-h-screen bg-[#fcfdff] font-sans text-[#0f172a] antialiased">
+      <head>
+        <meta
+          name="color-scheme"
+          content="light dark"
+          suppressHydrationWarning
+        />
+        <script
+          dangerouslySetInnerHTML={{ __html: COLOR_SCHEME_INIT_SCRIPT }}
+        />
+      </head>
+      <body className="min-h-screen bg-cleo-canvas font-sans text-cleo-ink antialiased">
         {children}
       </body>
     </html>
