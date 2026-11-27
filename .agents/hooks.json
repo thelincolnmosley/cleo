@@ -1,0 +1,17 @@
+{
+  "post-edit-lint": {
+    "enabled": false,
+    "PostToolUse": [
+      {
+        "matcher": "edit_file|write_file",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "echo '{}'",
+            "timeout": 15
+          }
+        ]
+      }
+    ]
+  }
+}

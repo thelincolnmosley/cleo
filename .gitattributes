@@ -1,0 +1,7 @@
+* text=auto eol=lf
+
+# Binary design files (switch to Git LFS if these grow large)
+*.figcraft binary
+*.png binary
+*.jpg binary
+*.webp binary

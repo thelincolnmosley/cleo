@@ -1,0 +1,23 @@
+# Cleo — Agent Instructions
+
+## Overview
+This repository contains the **Cleo** project. Keep changes focused, minimal, and verified before finishing.
+
+## Repository Map
+- `docs/design/` — UI mockups and design files (`cleo-ui-mockup.figcraft`, plus optional exported previews in `docs/design/exports/`). Treat these as the visual source of truth when building UI; do not overwrite design files unless explicitly asked.
+- `.agents/skills/` — On-demand runbooks (`SKILL.md`) for repeatable multi-step workflows.
+- `.agents/hooks.json` — Lifecycle hooks for automated checks and guardrails.
+
+## Commands
+<!-- Fill these in as soon as the tech stack is initialized so the agent can self-verify. -->
+- **Install:** `TODO`
+- **Dev:** `TODO`
+- **Test:** `TODO`
+- **Lint / Typecheck:** `TODO`
+
+## Conventions & Guardrails
+- Keep this file concise (always-on rules are capped at 24 KB per file). Put multi-step procedures in `.agents/skills/<name>/SKILL.md` instead of growing this file.
+- For sub-apps or packages with their own stack (e.g., `apps/web/`, `apps/api/`), add a scoped `AGENTS.md` inside that directory.
+- Never commit secrets, `.env` files, or `.DS_Store`.
+- Do not modify files in `docs/design/` unless explicitly requested, and never place raw `.figcraft` files inside `src/` or `public/`.
+- When adding a new dependency or command, update the **Commands** section above.
