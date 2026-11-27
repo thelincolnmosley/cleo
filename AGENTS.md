@@ -1,12 +1,16 @@
 # Cleo — Agent Instructions
 
 ## Overview
-This repository contains the **Cleo** project. Keep changes focused, minimal, and verified before finishing.
+This repository contains **Cleo** — a kid-friendly AI platform (web app first, with future multi-platform expansion). Phase 1 focuses on safe AI chat guided by a cute mascot (inspired by Brilliant/Duolingo) with a blue accent theme; Phase 2 will add kid-friendly coding and an agent harness. See `docs/PROJECT_BRIEF.md` for full context.
+
+Keep changes focused, minimal, and verified before finishing.
 
 ## Repository Map
+- `docs/PROJECT_BRIEF.md` — Product vision, phased roadmap, brand direction, and principles.
 - `docs/design/` — UI mockups and design files (`cleo-ui-mockup.figcraft`, plus optional exported previews in `docs/design/exports/`). Treat these as the visual source of truth when building UI; do not overwrite design files unless explicitly asked.
 - `.agents/skills/` — On-demand runbooks (`SKILL.md`) for repeatable multi-step workflows.
 - `.agents/hooks.json` — Lifecycle hooks for automated checks and guardrails.
+- `.github/` — Issue and PR templates.
 
 ## Commands
 <!-- Fill these in as soon as the tech stack is initialized so the agent can self-verify. -->
