@@ -13,11 +13,13 @@ Keep changes focused, minimal, and verified before finishing.
 - `.github/` — Issue and PR templates.
 
 ## Commands
-<!-- Fill these in as soon as the tech stack is initialized so the agent can self-verify. -->
-- **Install:** `TODO`
-- **Dev:** `TODO`
-- **Test:** `TODO`
-- **Lint / Typecheck:** `TODO`
+- **Install:** `npm install`
+- **Dev:** `npm run dev`
+- **Build:** `npm run build`
+- **Test:** `npm test` (watch mode: `npm run test:watch`)
+- **Typecheck:** `npm run typecheck`
+- **Lint / Format:** `npm run lint`, `npm run format:check` (auto-fix: `npm run lint:fix`, `npm run format`)
+- **All checks:** `npm run check`
 
 ## Conventions & Guardrails
 - Keep this file concise (always-on rules are capped at 24 KB per file). Put multi-step procedures in `.agents/skills/<name>/SKILL.md` instead of growing this file.
