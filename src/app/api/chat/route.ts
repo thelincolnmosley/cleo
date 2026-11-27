@@ -1,13 +1,22 @@
 import { NextResponse } from "next/server";
-import { CLEO_MODELS } from "@/lib/cleo-data";
+import {
+  CLEO_MODELS,
+  DEFAULT_REASONING_MODE,
+  isCleoReasoningMode,
+} from "@/lib/cleo-data";
 import { checkKidSafety } from "@/lib/cleo-engine";
-import type { ChatMessage, CleoModelId } from "@/lib/cleo-types";
+import type {
+  ChatMessage,
+  CleoModelId,
+  CleoReasoningMode,
+} from "@/lib/cleo-types";
 import { streamOllamaCloudChat } from "@/lib/server/ollama-cloud";
 import { getOllamaCloudApiKey } from "@/lib/server/settings-store";
 
 interface ChatRequestBody {
   message?: unknown;
   modelId?: unknown;
+  reasoningMode?: unknown;
   history?: unknown;
 }
 
@@ -42,6 +51,11 @@ export async function POST(request: Request) {
 
   const selectedModel =
     CLEO_MODELS.find((m) => m.id === modelId) ?? CLEO_MODELS[0];
+  const reasoningMode: CleoReasoningMode = isCleoReasoningMode(
+    body.reasoningMode,
+  )
+    ? body.reasoningMode
+    : DEFAULT_REASONING_MODE;
 
   const safety = checkKidSafety(message);
   if (!safety.safe && safety.redirectMessage) {
@@ -49,6 +63,7 @@ export async function POST(request: Request) {
       reply: safety.redirectMessage,
       safetyTriggered: true,
       modelId,
+      reasoningMode,
     });
   }
 
@@ -98,16 +113,17 @@ export async function POST(request: Request) {
       };
 
       try {
-        for await (const delta of streamOllamaCloudChat({
+        for await (const chunk of streamOllamaCloudChat({
           apiKey,
           model: selectedModel.ollamaModel,
+          reasoningMode,
           history,
           message,
           signal: request.signal,
         })) {
-          sendEvent({ type: "delta", text: delta });
+          sendEvent({ type: chunk.type, text: chunk.text });
         }
-        sendEvent({ type: "done", modelId });
+        sendEvent({ type: "done", modelId, reasoningMode });
       } catch (error) {
         const errorMessage =
           error instanceof Error && error.message === "OLLAMA_UNAUTHORIZED"

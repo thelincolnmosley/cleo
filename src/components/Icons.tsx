@@ -267,3 +267,41 @@ export function MoonIcon({ className = "h-4 w-4" }: IconProps) {
     </svg>
   );
 }
+
+export function BoltIcon({ className = "h-4 w-4" }: IconProps) {
+  return (
+    <svg
+      viewBox="0 0 16 16"
+      fill="none"
+      className={className}
+      aria-hidden="true"
+    >
+      <path
+        d="M9 1.75L3.5 9h4.25L7 14.25 12.5 7H8.25L9 1.75Z"
+        stroke="currentColor"
+        strokeWidth="1.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+export function LightbulbIcon({ className = "h-4 w-4" }: IconProps) {
+  return (
+    <svg
+      viewBox="0 0 16 16"
+      fill="none"
+      className={className}
+      aria-hidden="true"
+    >
+      <path
+        d="M6.25 11.25h3.5M6.75 13.5h2.5M8 2a4 4 0 0 0-2.45 7.16c.44.34.7.83.7 1.34v.75h3.5v-.75c0-.51.26-1 .7-1.34A4 4 0 0 0 8 2Z"
+        stroke="currentColor"
+        strokeWidth="1.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}

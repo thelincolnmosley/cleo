@@ -3,12 +3,19 @@
 import Link from "next/link";
 import { useEffect, useId, useRef, useState } from "react";
 import {
+  DEFAULT_REASONING_MODE,
   INITIAL_THREADS,
+  isCleoReasoningMode,
   QUICK_IDEAS,
   STARTER_PROMPTS,
   USER_PROFILE,
 } from "@/lib/cleo-data";
-import type { ChatMessage, ChatThread, CleoModelId } from "@/lib/cleo-types";
+import type {
+  ChatMessage,
+  ChatThread,
+  CleoModelId,
+  CleoReasoningMode,
+} from "@/lib/cleo-types";
 import { CleoMascot } from "./CleoMascot";
 import { DeleteChatDialog } from "./DeleteChatDialog";
 import {
@@ -23,7 +30,9 @@ import {
 } from "./Icons";
 import { MarkdownMessage } from "./MarkdownMessage";
 import { ModelSelector } from "./ModelSelector";
+import { ReasoningSelector } from "./ReasoningSelector";
 import { ThemeToggle } from "./ThemeToggle";
+import { ThinkingBlock } from "./ThinkingBlock";
 
 const STORAGE_KEY = "cleo-prototype-threads-v1";
 const MAX_MESSAGE_CHARS = 1000;
@@ -36,21 +45,29 @@ function nextId(prefix: string): string {
   return `${prefix}-${Date.now().toString(36)}-${idCounter}`;
 }
 
-function createInitialDraftThread(modelId: CleoModelId): ChatThread {
+function createInitialDraftThread(
+  modelId: CleoModelId,
+  reasoningMode: CleoReasoningMode,
+): ChatThread {
   return {
     id: "draft-initial",
     title: "New chat",
     modelId,
+    reasoningMode,
     messages: [],
     updatedAt: "2026-11-27T02:00:00.000Z",
   };
 }
 
-function createDraftThread(modelId: CleoModelId): ChatThread {
+function createDraftThread(
+  modelId: CleoModelId,
+  reasoningMode: CleoReasoningMode,
+): ChatThread {
   return {
     id: nextId("draft"),
     title: "New chat",
     modelId,
+    reasoningMode,
     messages: [],
     updatedAt: new Date().toISOString(),
   };
@@ -91,14 +108,20 @@ type SpeechRecognitionCtor = new () => SpeechRecognitionLike;
 
 export function CleoChatApp() {
   const [modelId, setModelId] = useState<CleoModelId>("gemma-4-31b");
+  const [reasoningMode, setReasoningMode] = useState<CleoReasoningMode>(
+    DEFAULT_REASONING_MODE,
+  );
   const [threads, setThreads] = useState<ChatThread[]>(() => [
-    createInitialDraftThread("gemma-4-31b"),
+    createInitialDraftThread("gemma-4-31b", DEFAULT_REASONING_MODE),
     ...INITIAL_THREADS,
   ]);
   const [activeThreadId, setActiveThreadId] = useState<string>("draft-initial");
   const [draft, setDraft] = useState("");
   const [isSending, setIsSending] = useState(false);
   const [isThinking, setIsThinking] = useState(false);
+  const [streamingAssistantId, setStreamingAssistantId] = useState<
+    string | null
+  >(null);
   const [errorBanner, setErrorBanner] = useState<{
     message: string;
     needsSettings?: boolean;
@@ -136,10 +159,14 @@ export function CleoChatApp() {
           const normalized = parsed.map((thread) => ({
             ...thread,
             modelId: "gemma-4-31b" as CleoModelId,
+            reasoningMode: isCleoReasoningMode(thread.reasoningMode)
+              ? thread.reasoningMode
+              : DEFAULT_REASONING_MODE,
           }));
           setThreads(normalized);
           setActiveThreadId(normalized[0].id);
           setModelId("gemma-4-31b");
+          setReasoningMode(normalized[0].reasoningMode);
         }
       } catch {
         // Ignore storage read errors in restricted environments
@@ -188,6 +215,19 @@ export function CleoChatApp() {
     );
   };
 
+  const handleReasoningModeChange = (nextMode: CleoReasoningMode) => {
+    hasUserActedRef.current = true;
+    hasHydratedRef.current = true;
+    setReasoningMode(nextMode);
+    setThreads((prev) =>
+      prev.map((thread) =>
+        thread.id === activeThread.id
+          ? { ...thread, reasoningMode: nextMode }
+          : thread,
+      ),
+    );
+  };
+
   const handleNewChat = () => {
     hasUserActedRef.current = true;
     hasHydratedRef.current = true;
@@ -198,12 +238,21 @@ export function CleoChatApp() {
     // Reuse an existing empty draft at the top if present
     const existingEmpty = threads.find((t) => t.messages.length === 0);
     if (existingEmpty) {
+      if (existingEmpty.reasoningMode !== reasoningMode) {
+        setThreads((prev) =>
+          prev.map((thread) =>
+            thread.id === existingEmpty.id
+              ? { ...thread, reasoningMode }
+              : thread,
+          ),
+        );
+      }
       setActiveThreadId(existingEmpty.id);
       textareaRef.current?.focus();
       return;
     }
 
-    const nextDraft = createDraftThread(modelId);
+    const nextDraft = createDraftThread(modelId, reasoningMode);
     setThreads((prev) => [nextDraft, ...prev]);
     setActiveThreadId(nextDraft.id);
     setDraft("");
@@ -215,6 +264,11 @@ export function CleoChatApp() {
     if (!target) return;
     setActiveThreadId(target.id);
     setModelId(target.modelId);
+    setReasoningMode(
+      isCleoReasoningMode(target.reasoningMode)
+        ? target.reasoningMode
+        : DEFAULT_REASONING_MODE,
+    );
     setErrorBanner(null);
     setShowQuickIdeas(false);
     setMobileSidebarOpen(false);
@@ -229,6 +283,7 @@ export function CleoChatApp() {
       activeRequestRef.current = null;
       setIsSending(false);
       setIsThinking(false);
+      setStreamingAssistantId(null);
     }
 
     const deletedIndex = threads.findIndex((t) => t.id === threadId);
@@ -237,7 +292,7 @@ export function CleoChatApp() {
     const remaining = threads.filter((t) => t.id !== threadId);
 
     if (remaining.length === 0) {
-      const freshDraft = createDraftThread(modelId);
+      const freshDraft = createDraftThread(modelId, reasoningMode);
       setThreads([freshDraft]);
       setActiveThreadId(freshDraft.id);
       setDraft("");
@@ -252,6 +307,11 @@ export function CleoChatApp() {
         remaining[Math.min(deletedIndex, remaining.length - 1)];
       setActiveThreadId(nextThread.id);
       setModelId(nextThread.modelId);
+      setReasoningMode(
+        isCleoReasoningMode(nextThread.reasoningMode)
+          ? nextThread.reasoningMode
+          : DEFAULT_REASONING_MODE,
+      );
       setErrorBanner(null);
       setShowQuickIdeas(false);
     }
@@ -290,6 +350,7 @@ export function CleoChatApp() {
               ...thread,
               title: isFirstMessage ? summarizeTitle(trimmed) : thread.title,
               modelId,
+              reasoningMode,
               updatedAt: nowIso,
               messages: [...thread.messages, userMessage],
             }
@@ -311,6 +372,7 @@ export function CleoChatApp() {
         body: JSON.stringify({
           message: trimmed,
           modelId,
+          reasoningMode,
           history: historyPayload,
         }),
       });
@@ -348,17 +410,28 @@ export function CleoChatApp() {
         const assistantId = nextId("cleo");
         const createdAt = new Date().toISOString();
         let hasInsertedAssistant = false;
+        let hasReceivedContent = false;
+        let hasReceivedThinking = false;
         let receivedError = false;
 
-        const appendDelta = (deltaText: string) => {
-          if (!deltaText || controller.signal.aborted) return;
+        const appendChunk = (kind: "thinking" | "delta", chunkText: string) => {
+          if (!chunkText || controller.signal.aborted) return;
+          if (kind === "thinking") {
+            hasReceivedThinking = true;
+          } else {
+            hasReceivedContent = true;
+          }
+
           if (!hasInsertedAssistant) {
             hasInsertedAssistant = true;
             setIsThinking(false);
+            setStreamingAssistantId(assistantId);
             const initialAssistant: ChatMessage = {
               id: assistantId,
               role: "assistant",
-              content: deltaText,
+              content: kind === "delta" ? chunkText : "",
+              thinking: kind === "thinking" ? chunkText : undefined,
+              reasoningMode,
               createdAt,
             };
             setThreads((prev) =>
@@ -383,7 +456,12 @@ export function CleoChatApp() {
                     updatedAt: new Date().toISOString(),
                     messages: thread.messages.map((msg) =>
                       msg.id === assistantId
-                        ? { ...msg, content: msg.content + deltaText }
+                        ? kind === "thinking"
+                          ? {
+                              ...msg,
+                              thinking: (msg.thinking ?? "") + chunkText,
+                            }
+                          : { ...msg, content: msg.content + chunkText }
                         : msg,
                     ),
                   }
@@ -405,8 +483,10 @@ export function CleoChatApp() {
           } catch {
             return; // Skip malformed lines instead of aborting the reply
           }
-          if (event.type === "delta" && typeof event.text === "string") {
-            appendDelta(event.text);
+          if (event.type === "thinking" && typeof event.text === "string") {
+            appendChunk("thinking", event.text);
+          } else if (event.type === "delta" && typeof event.text === "string") {
+            appendChunk("delta", event.text);
           } else if (event.type === "error") {
             receivedError = true;
             setErrorBanner({
@@ -438,7 +518,7 @@ export function CleoChatApp() {
 
         if (controller.signal.aborted) return;
 
-        if (!hasInsertedAssistant && !receivedError) {
+        if (!hasReceivedContent && !hasReceivedThinking && !receivedError) {
           setErrorBanner({
             message:
               "Cleo got an empty reply from Ollama Cloud. Try sending that again!",
@@ -489,6 +569,7 @@ export function CleoChatApp() {
         activeRequestRef.current = null;
         setIsSending(false);
         setIsThinking(false);
+        setStreamingAssistantId(null);
       }
     }
   };
@@ -681,8 +762,8 @@ export function CleoChatApp() {
       {/* Main Canvas */}
       <div className="flex min-w-0 flex-1 flex-col bg-cleo-canvas">
         {/* Top Bar */}
-        <header className="flex shrink-0 items-center justify-between px-4 py-3.5 md:px-6">
-          <div className="flex items-center gap-2">
+        <header className="flex shrink-0 items-center justify-between gap-2 px-4 py-3.5 md:px-6">
+          <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
             <button
               type="button"
               onClick={() => setMobileSidebarOpen((prev) => !prev)}
@@ -692,6 +773,10 @@ export function CleoChatApp() {
               <SidebarIcon className="h-4 w-4" />
             </button>
             <ModelSelector value={modelId} onChange={handleModelChange} />
+            <ReasoningSelector
+              value={reasoningMode}
+              onChange={handleReasoningModeChange}
+            />
           </div>
 
           <ThemeToggle />
@@ -746,10 +831,18 @@ export function CleoChatApp() {
                   );
                 }
 
+                const isStreamingThinking =
+                  streamingAssistantId === message.id &&
+                  message.content.length === 0 &&
+                  Boolean(message.thinking);
+
                 return (
                   <div key={message.id} className="flex items-start gap-3.5">
                     <div className="mt-0.5 shrink-0">
-                      <CleoMascot size="sm" mood="idle" />
+                      <CleoMascot
+                        size="sm"
+                        mood={isStreamingThinking ? "thinking" : "idle"}
+                      />
                     </div>
 
                     <div
@@ -765,7 +858,15 @@ export function CleoChatApp() {
                           Kid-Safe Helper
                         </p>
                       )}
-                      <MarkdownMessage content={message.content} />
+                      {message.thinking && (
+                        <ThinkingBlock
+                          thinking={message.thinking}
+                          isStreaming={isStreamingThinking}
+                        />
+                      )}
+                      {message.content.length > 0 && (
+                        <MarkdownMessage content={message.content} />
+                      )}
                     </div>
                   </div>
                 );

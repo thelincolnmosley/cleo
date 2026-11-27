@@ -1,4 +1,10 @@
-import type { ChatThread, CleoModelOption, StarterPrompt } from "./cleo-types";
+import type {
+  ChatThread,
+  CleoModelOption,
+  CleoReasoningMode,
+  CleoReasoningOption,
+  StarterPrompt,
+} from "./cleo-types";
 
 export const USER_PROFILE = {
   name: "Grant",
@@ -15,6 +21,42 @@ export const CLEO_MODELS: readonly CleoModelOption[] = [
     ollamaModel: "gemma4:31b",
   },
 ] as const;
+
+export const DEFAULT_REASONING_MODE: CleoReasoningMode = "thinking";
+
+export const CLEO_REASONING_MODES: readonly CleoReasoningOption[] = [
+  {
+    id: "fast",
+    label: "Fast",
+    tagline: "Quick, direct answers",
+    ollamaThink: false,
+  },
+  {
+    id: "thinking",
+    label: "Thinking",
+    tagline: "Thinks before answering",
+    ollamaThink: true,
+  },
+] as const;
+
+const VALID_REASONING_MODES = new Set<string>(
+  CLEO_REASONING_MODES.map((mode) => mode.id),
+);
+
+export function isCleoReasoningMode(
+  value: unknown,
+): value is CleoReasoningMode {
+  return typeof value === "string" && VALID_REASONING_MODES.has(value);
+}
+
+export function getReasoningModeOption(
+  mode: CleoReasoningMode,
+): CleoReasoningOption {
+  return (
+    CLEO_REASONING_MODES.find((option) => option.id === mode) ??
+    CLEO_REASONING_MODES[1]
+  );
+}
 
 export const STARTER_PROMPTS: readonly StarterPrompt[] = [
   { id: "tiny-cloud", label: "Story about a tiny cloud" },
@@ -35,6 +77,7 @@ export const INITIAL_THREADS: readonly ChatThread[] = [
     id: "thread-cloud-rain",
     title: "A cloud who lost its rain",
     modelId: "gemma-4-31b",
+    reasoningMode: DEFAULT_REASONING_MODE,
     updatedAt: "2026-11-27T01:30:00.000Z",
     messages: [
       {
@@ -56,6 +99,7 @@ export const INITIAL_THREADS: readonly ChatThread[] = [
     id: "thread-cats-purr",
     title: "Why do cats purr?",
     modelId: "gemma-4-31b",
+    reasoningMode: DEFAULT_REASONING_MODE,
     updatedAt: "2026-11-26T22:15:00.000Z",
     messages: [
       {

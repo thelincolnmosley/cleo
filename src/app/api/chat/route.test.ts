@@ -120,7 +120,7 @@ describe("/api/chat", () => {
     expect(events).toEqual([
       { type: "delta", text: "Hello " },
       { type: "delta", text: "Grant!" },
-      { type: "done", modelId: "gemma-4-31b" },
+      { type: "done", modelId: "gemma-4-31b", reasoningMode: "thinking" },
     ]);
 
     expect(fetchSpy).toHaveBeenCalledWith(
@@ -132,6 +132,149 @@ describe("/api/chat", () => {
         }),
       }),
     );
+
+    const requestBody = JSON.parse(
+      String(fetchSpy.mock.calls[0]?.[1]?.body ?? "{}"),
+    ) as { think?: unknown };
+    expect(requestBody.think).toBe(true);
+  });
+
+  it("sends think: false when reasoningMode is fast and falls back to thinking on unknown modes", async () => {
+    await setOllamaCloudApiKey("test_ollama_key_1234");
+
+    const makeStream = () =>
+      new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(
+            new TextEncoder().encode(
+              `${JSON.stringify({ message: { content: "Quick!" }, done: true })}\n`,
+            ),
+          );
+          controller.close();
+        },
+      });
+
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(new Response(makeStream(), { status: 200 }))
+      .mockResolvedValueOnce(new Response(makeStream(), { status: 200 }));
+
+    const fastRes = await POST(
+      new Request("http://localhost:3000/api/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          message: "Fast check",
+          modelId: "gemma-4-31b",
+          reasoningMode: "fast",
+        }),
+      }),
+    );
+    const fastEvents = (await fastRes.text())
+      .trim()
+      .split("\n")
+      .map(
+        (line) => JSON.parse(line) as { type: string; reasoningMode?: string },
+      );
+    expect(fastEvents.at(-1)).toEqual({
+      type: "done",
+      modelId: "gemma-4-31b",
+      reasoningMode: "fast",
+    });
+
+    const fastUpstream = JSON.parse(
+      String(fetchSpy.mock.calls[0]?.[1]?.body ?? "{}"),
+    ) as { think?: unknown };
+    expect(fastUpstream.think).toBe(false);
+
+    const invalidRes = await POST(
+      new Request("http://localhost:3000/api/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          message: "Fallback check",
+          modelId: "gemma-4-31b",
+          reasoningMode: "turbo-unknown",
+        }),
+      }),
+    );
+    const invalidEvents = (await invalidRes.text())
+      .trim()
+      .split("\n")
+      .map(
+        (line) => JSON.parse(line) as { type: string; reasoningMode?: string },
+      );
+    expect(invalidEvents.at(-1)).toEqual({
+      type: "done",
+      modelId: "gemma-4-31b",
+      reasoningMode: "thinking",
+    });
+
+    const invalidUpstream = JSON.parse(
+      String(fetchSpy.mock.calls[1]?.[1]?.body ?? "{}"),
+    ) as { think?: unknown };
+    expect(invalidUpstream.think).toBe(true);
+  });
+
+  it("streams thinking chunks before deltas when reasoningMode is thinking", async () => {
+    await setOllamaCloudApiKey("test_ollama_key_1234");
+
+    const encoder = new TextEncoder();
+    const upstreamStream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(
+          encoder.encode(
+            `${JSON.stringify({ message: { thinking: "Step 1: check math. " }, done: false })}\n`,
+          ),
+        );
+        controller.enqueue(
+          encoder.encode(
+            `${JSON.stringify({ message: { thinking: "Step 2: verify." }, done: false })}\n`,
+          ),
+        );
+        controller.enqueue(
+          encoder.encode(
+            `${JSON.stringify({ message: { content: "The answer is 42!" }, done: true })}\n`,
+          ),
+        );
+        controller.close();
+      },
+    });
+
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(new Response(upstreamStream, { status: 200 }));
+
+    const res = await POST(
+      new Request("http://localhost:3000/api/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          message: "Solve a puzzle",
+          modelId: "gemma-4-31b",
+          reasoningMode: "thinking",
+        }),
+      }),
+    );
+
+    const events = (await res.text())
+      .trim()
+      .split("\n")
+      .map((line) => JSON.parse(line) as Record<string, unknown>);
+
+    expect(events).toEqual([
+      { type: "thinking", text: "Step 1: check math. " },
+      { type: "thinking", text: "Step 2: verify." },
+      { type: "delta", text: "The answer is 42!" },
+      { type: "done", modelId: "gemma-4-31b", reasoningMode: "thinking" },
+    ]);
+
+    const upstreamBody = JSON.parse(
+      String(fetchSpy.mock.calls[0]?.[1]?.body ?? "{}"),
+    ) as {
+      think?: unknown;
+    };
+    expect(upstreamBody.think).toBe(true);
   });
 
   it("surfaces an upstream error sent as the final unterminated line", async () => {

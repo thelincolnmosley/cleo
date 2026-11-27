@@ -61,9 +61,35 @@ describe("Cleo web app prototype", () => {
     const modelButton = screen.getByRole("button", { name: /gemma 4 31b/i });
     expect(modelButton).toBeInTheDocument();
     fireEvent.click(modelButton);
-    const modelOptions = screen.getAllByRole("menuitemradio", { hidden: true });
+    const modelGroup = screen.getByRole("group", {
+      name: /choose cleo mode/i,
+      hidden: true,
+    });
+    const modelOptions = within(modelGroup).getAllByRole("menuitemradio", {
+      hidden: true,
+    });
     expect(modelOptions).toHaveLength(1);
     expect(modelOptions[0]).toHaveTextContent(/gemma 4 31b/i);
+
+    // Reasoning selector renders next to the model selector defaulting to Thinking
+    const reasoningButton = screen.getByRole("button", {
+      name: /reasoning mode:\s*thinking/i,
+    });
+    expect(reasoningButton).toBeInTheDocument();
+    fireEvent.click(reasoningButton);
+    const reasoningGroup = screen.getByRole("group", {
+      name: /choose reasoning mode/i,
+      hidden: true,
+    });
+    const reasoningOptions = within(reasoningGroup).getAllByRole(
+      "menuitemradio",
+      { hidden: true },
+    );
+    expect(reasoningOptions).toHaveLength(2);
+    expect(reasoningOptions.map((o) => o.textContent)).toEqual([
+      expect.stringMatching(/fast/i),
+      expect.stringMatching(/thinking/i),
+    ]);
 
     expect(
       screen.getByPlaceholderText(/once upon a time\.\.\./i),
@@ -338,5 +364,127 @@ describe("Cleo web app prototype", () => {
       screen.queryByText(/couldn't reach its thinking cap/i),
     ).not.toBeInTheDocument();
     expect(screen.getByLabelText(/ask cleo anything/i)).not.toBeDisabled();
+  });
+
+  it("changes reasoning mode, persists per thread, and sends it to /api/chat", async () => {
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      new Response(
+        `${JSON.stringify({ type: "delta", text: "Zoom! Fast answer." })}\n${JSON.stringify({ type: "done" })}\n`,
+        {
+          status: 200,
+          headers: { "Content-Type": "application/x-ndjson" },
+        },
+      ),
+    );
+
+    render(<Home />);
+
+    // Switch active draft thread to Fast
+    const reasoningTrigger = screen.getByRole("button", {
+      name: /reasoning mode:\s*thinking/i,
+    });
+    fireEvent.click(reasoningTrigger);
+    const reasoningGroup = screen.getByRole("group", {
+      name: /choose reasoning mode/i,
+      hidden: true,
+    });
+    fireEvent.click(
+      within(reasoningGroup).getByRole("menuitemradio", {
+        name: /fast/i,
+        hidden: true,
+      }),
+    );
+
+    expect(
+      screen.getByRole("button", { name: /reasoning mode:\s*fast/i }),
+    ).toBeInTheDocument();
+
+    // Persisted on the active thread in localStorage
+    await waitFor(() => {
+      const saved = JSON.parse(
+        window.localStorage.getItem("cleo-prototype-threads-v1") ?? "[]",
+      ) as Array<{ id: string; reasoningMode?: string }>;
+      expect(saved[0]?.reasoningMode).toBe("fast");
+    });
+
+    // Switching to another thread restores its saved reasoningMode ("thinking")
+    fireEvent.click(
+      screen.getByRole("button", { name: /why do cats purr\?/i }),
+    );
+    expect(
+      screen.getByRole("button", { name: /reasoning mode:\s*thinking/i }),
+    ).toBeInTheDocument();
+
+    // Switching back to the first thread restores "fast" and sends it on submit
+    const newChatButtons = screen.getAllByRole("button", {
+      name: /^new chat$/i,
+    });
+    fireEvent.click(newChatButtons[1]);
+    expect(
+      screen.getByRole("button", { name: /reasoning mode:\s*fast/i }),
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /tell a silly joke/i }));
+
+    await waitFor(() => {
+      expect(screen.getByText(/zoom! fast answer\./i)).toBeInTheDocument();
+    });
+
+    const sentBody = JSON.parse(
+      String(fetchMock.mock.calls[0]?.[1]?.body ?? "{}"),
+    ) as { reasoningMode?: string };
+    expect(sentBody.reasoningMode).toBe("fast");
+  });
+
+  it("renders streamed thinking trace inside a collapsible disclosure above the reply", async () => {
+    const encoder = new TextEncoder();
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(
+          encoder.encode(
+            `${JSON.stringify({ type: "thinking", text: "First, think about rainbows." })}\n`,
+          ),
+        );
+        controller.enqueue(
+          encoder.encode(
+            `${JSON.stringify({ type: "delta", text: "Rainbows are light bent by raindrops!" })}\n`,
+          ),
+        );
+        controller.enqueue(
+          encoder.encode(`${JSON.stringify({ type: "done" })}\n`),
+        );
+        controller.close();
+      },
+    });
+
+    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      new Response(stream, {
+        status: 200,
+        headers: { "Content-Type": "application/x-ndjson" },
+      }),
+    );
+
+    render(<Home />);
+
+    const textarea = screen.getByLabelText(/ask cleo anything/i);
+    fireEvent.change(textarea, { target: { value: "How do rainbows work?" } });
+    fireEvent.click(screen.getByRole("button", { name: /send message/i }));
+
+    await waitFor(() => {
+      expect(
+        screen.getByText(/rainbows are light bent by raindrops!/i),
+      ).toBeInTheDocument();
+    });
+
+    const summary = screen.getByText(/cleo's thinking/i);
+    const details = summary.closest("details");
+    expect(details).not.toBeNull();
+    expect(details).not.toHaveAttribute("open");
+    expect(
+      screen.getByText(/first, think about rainbows\./i),
+    ).toBeInTheDocument();
+
+    fireEvent.click(summary);
+    expect(details).toHaveAttribute("open");
   });
 });

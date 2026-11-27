@@ -1,4 +1,8 @@
-import type { ChatMessage } from "@/lib/cleo-types";
+import {
+  DEFAULT_REASONING_MODE,
+  getReasoningModeOption,
+} from "@/lib/cleo-data";
+import type { ChatMessage, CleoReasoningMode } from "@/lib/cleo-types";
 import { getCleoSystemPrompt } from "./system-prompt";
 
 export const OLLAMA_CLOUD_BASE_URL = "https://ollama.com/api";
@@ -78,9 +82,15 @@ export async function testOllamaCloudConnection(
   }
 }
 
+export interface OllamaStreamChunk {
+  type: "thinking" | "delta";
+  text: string;
+}
+
 export interface StreamOllamaCloudChatOptions {
   apiKey: string;
   model?: string;
+  reasoningMode?: CleoReasoningMode;
   history: readonly Pick<ChatMessage, "role" | "content">[];
   message: string;
   signal?: AbortSignal;
@@ -89,11 +99,13 @@ export interface StreamOllamaCloudChatOptions {
 export async function* streamOllamaCloudChat({
   apiKey,
   model = OLLAMA_CLOUD_MODEL_TAG,
+  reasoningMode = DEFAULT_REASONING_MODE,
   history,
   message,
   signal,
-}: StreamOllamaCloudChatOptions): AsyncGenerator<string> {
+}: StreamOllamaCloudChatOptions): AsyncGenerator<OllamaStreamChunk> {
   const systemPrompt = await getCleoSystemPrompt();
+  const reasoningOption = getReasoningModeOption(reasoningMode);
 
   const response = await fetch(`${OLLAMA_CLOUD_BASE_URL}/chat`, {
     method: "POST",
@@ -104,6 +116,7 @@ export async function* streamOllamaCloudChat({
     body: JSON.stringify({
       model,
       stream: true,
+      think: reasoningOption.ollamaThink,
       messages: [
         { role: "system", content: systemPrompt },
         ...history.map((item) => ({ role: item.role, content: item.content })),
@@ -139,45 +152,58 @@ export async function* streamOllamaCloudChat({
       buffer = lines.pop() ?? "";
 
       for (const line of lines) {
-        const delta = parseChatChunkLine(line);
-        if (delta) yield delta;
+        for (const chunk of parseChatChunkLine(line)) {
+          yield chunk;
+        }
       }
     }
 
     // Flush any bytes held by the decoder, then handle a final unterminated line
     buffer += decoder.decode();
-    const delta = parseChatChunkLine(buffer);
-    if (delta) yield delta;
+    for (const chunk of parseChatChunkLine(buffer)) {
+      yield chunk;
+    }
   } finally {
     reader.releaseLock();
   }
 }
 
 interface OllamaChatChunk {
-  message?: { content?: string };
+  message?: { content?: string; thinking?: string };
   error?: string;
   done?: boolean;
 }
 
 /**
- * Parses one NDJSON line from Ollama's streaming chat API. Returns the text
- * delta (if any), skips malformed lines, and throws on upstream error events.
+ * Parses one NDJSON line from Ollama's streaming chat API. Returns thinking
+ * and content chunks (if any), skips malformed lines, and throws on upstream
+ * error events.
  */
-function parseChatChunkLine(rawLine: string): string | null {
+function parseChatChunkLine(rawLine: string): OllamaStreamChunk[] {
   const line = rawLine.trim();
-  if (!line) return null;
+  if (!line) return [];
 
   let parsed: OllamaChatChunk;
   try {
     parsed = JSON.parse(line) as OllamaChatChunk;
   } catch {
-    return null;
+    return [];
   }
 
   if (parsed.error) {
     throw new Error(parsed.error);
   }
 
+  const chunks: OllamaStreamChunk[] = [];
+  const thinking = parsed.message?.thinking;
+  if (typeof thinking === "string" && thinking.length > 0) {
+    chunks.push({ type: "thinking", text: thinking });
+  }
+
   const delta = parsed.message?.content;
-  return typeof delta === "string" && delta.length > 0 ? delta : null;
+  if (typeof delta === "string" && delta.length > 0) {
+    chunks.push({ type: "delta", text: delta });
+  }
+
+  return chunks;
 }
