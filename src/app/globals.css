@@ -636,3 +636,40 @@ details.cleo-thinking:not([open])::details-content {
 .cleo-markdown .katex-display > .katex {
   text-align: center;
 }
+
+/* Mobile-first polish, safe-area helpers, and typographic balance */
+html {
+  -webkit-tap-highlight-color: transparent;
+}
+
+body {
+  overflow-wrap: break-word;
+}
+
+:where(h1, h2, h3) {
+  text-wrap: balance;
+}
+
+:where(p, li) {
+  text-wrap: pretty;
+}
+
+.cleo-safe-top {
+  padding-top: max(0.625rem, env(safe-area-inset-top, 0px));
+}
+
+.cleo-safe-bottom {
+  padding-bottom: max(1rem, env(safe-area-inset-bottom, 0px));
+}
+
+.cleo-safe-x {
+  padding-left: max(0.75rem, env(safe-area-inset-left, 0px));
+  padding-right: max(0.75rem, env(safe-area-inset-right, 0px));
+}
+
+@media (pointer: coarse) {
+  .cleo-touch-target {
+    min-block-size: 44px;
+    min-inline-size: 44px;
+  }
+}

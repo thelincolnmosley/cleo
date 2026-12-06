@@ -32,6 +32,7 @@ import { MarkdownMessage } from "./MarkdownMessage";
 import { ModelSelector } from "./ModelSelector";
 import { ReasoningSelector } from "./ReasoningSelector";
 import { ThemeToggle } from "./ThemeToggle";
+import { useMobileClient } from "@/lib/use-mobile-client";
 
 const STORAGE_KEY = "cleo-prototype-threads-v1";
 const MAX_MESSAGE_CHARS = 1000;
@@ -127,11 +128,13 @@ export function CleoChatApp() {
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [pendingDeleteThread, setPendingDeleteThread] =
     useState<ChatThread | null>(null);
+  const { isMobile, isTouch } = useMobileClient();
 
   const threadListId = useId();
   const formRef = useRef<HTMLFormElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const drawerTouchStartXRef = useRef<number | null>(null);
   const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
   const activeRequestRef = useRef<{
     threadId: string;
@@ -191,6 +194,18 @@ export function CleoChatApp() {
     };
   }, []);
 
+  // Dismiss mobile sidebar drawer with Escape
+  useEffect(() => {
+    if (!mobileSidebarOpen) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setMobileSidebarOpen(false);
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [mobileSidebarOpen]);
+
   const activeThread =
     threads.find((thread) => thread.id === activeThreadId) ?? threads[0];
 
@@ -244,7 +259,9 @@ export function CleoChatApp() {
         );
       }
       setActiveThreadId(existingEmpty.id);
-      textareaRef.current?.focus();
+      if (!isMobile && !isTouch) {
+        textareaRef.current?.focus();
+      }
       return;
     }
 
@@ -252,7 +269,9 @@ export function CleoChatApp() {
     setThreads((prev) => [nextDraft, ...prev]);
     setActiveThreadId(nextDraft.id);
     setDraft("");
-    textareaRef.current?.focus();
+    if (!isMobile && !isTouch) {
+      textareaRef.current?.focus();
+    }
   };
 
   const handleSelectThread = (threadId: string) => {
@@ -624,6 +643,10 @@ export function CleoChatApp() {
     event: React.KeyboardEvent<HTMLTextAreaElement>,
   ) => {
     if (event.key === "Enter" && !event.shiftKey) {
+      // On touch mobile keyboards, let Enter insert a newline; tap Send to submit.
+      if (isMobile && isTouch) {
+        return;
+      }
       event.preventDefault();
       // IME-safe enter-to-submit with Safari keyCode 229 fallback
       if (event.nativeEvent.isComposing || event.keyCode === 229) {
@@ -696,7 +719,19 @@ export function CleoChatApp() {
       {/* Left Sidebar (260px) */}
       <aside
         aria-label="Chat history"
-        className={`fixed inset-y-0 left-0 z-40 flex w-[260px] shrink-0 flex-col border-r border-cleo-border bg-cleo-sidebar transition-transform duration-200 md:static md:translate-x-0 ${
+        onTouchStart={(event) => {
+          drawerTouchStartXRef.current = event.touches[0]?.clientX ?? null;
+        }}
+        onTouchEnd={(event) => {
+          const startX = drawerTouchStartXRef.current;
+          drawerTouchStartXRef.current = null;
+          if (startX === null || !mobileSidebarOpen) return;
+          const endX = event.changedTouches[0]?.clientX ?? startX;
+          if (endX - startX < -48) {
+            setMobileSidebarOpen(false);
+          }
+        }}
+        className={`fixed inset-y-0 left-0 z-40 flex w-[260px] shrink-0 flex-col overscroll-contain rounded-r-2xl border-r border-cleo-border bg-cleo-sidebar pt-[env(safe-area-inset-top,0px)] pb-[env(safe-area-inset-bottom,0px)] shadow-2xl transition-transform duration-200 md:static md:translate-x-0 md:rounded-none md:pt-0 md:pb-0 md:shadow-none ${
           mobileSidebarOpen ? "translate-x-0" : "-translate-x-full"
         }`}
       >
@@ -704,7 +739,7 @@ export function CleoChatApp() {
           <button
             type="button"
             onClick={handleNewChat}
-            className="flex h-10 w-full cursor-pointer items-center gap-2.5 rounded-[12px] border border-cleo-border bg-cleo-surface px-3.5 text-[13px] font-semibold text-cleo-ink transition-colors hover:border-cleo-blue/40 hover:bg-cleo-tint/60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cleo-blue"
+            className="flex h-10 w-full cursor-pointer touch-manipulation items-center gap-2.5 rounded-[12px] border border-cleo-border bg-cleo-surface px-3.5 text-[13px] font-semibold text-cleo-ink transition-colors hover:border-cleo-blue/40 hover:bg-cleo-tint/60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cleo-blue"
           >
             <PlusIcon className="h-3 w-3 shrink-0 text-cleo-ink" />
             <span>New chat</span>
@@ -727,7 +762,7 @@ export function CleoChatApp() {
               return (
                 <li
                   key={thread.id}
-                  className={`group flex h-9 items-center gap-1 rounded-[10px] pr-1 transition-colors ${
+                  className={`group flex min-h-10 items-center gap-1 rounded-[10px] pr-1 transition-colors md:h-9 md:min-h-0 ${
                     isActive
                       ? "bg-cleo-active text-cleo-ink"
                       : "text-cleo-ink hover:bg-cleo-active/60"
@@ -803,13 +838,13 @@ export function CleoChatApp() {
       {/* Main Canvas */}
       <div className="flex min-w-0 flex-1 flex-col bg-cleo-canvas">
         {/* Top Bar */}
-        <header className="flex shrink-0 items-center justify-between gap-2 px-4 py-3.5 md:px-6">
-          <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+        <header className="flex shrink-0 items-center justify-between gap-1.5 border-b border-cleo-border/60 bg-cleo-canvas/90 px-3 pt-[max(0.625rem,env(safe-area-inset-top,0px))] pb-2.5 backdrop-blur-md md:border-b-0 md:bg-transparent md:px-6 md:py-3.5 md:backdrop-blur-none">
+          <div className="flex min-w-0 items-center gap-1 sm:gap-2">
             <button
               type="button"
               onClick={() => setMobileSidebarOpen((prev) => !prev)}
               aria-label="Toggle chat sidebar"
-              className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-xl text-cleo-muted transition-colors hover:bg-cleo-active hover:text-cleo-ink focus-visible:outline-2 focus-visible:outline-cleo-blue md:hidden"
+              className="inline-flex h-9 w-9 shrink-0 cursor-pointer touch-manipulation items-center justify-center rounded-xl text-cleo-muted transition-colors hover:bg-cleo-active hover:text-cleo-ink focus-visible:outline-2 focus-visible:outline-cleo-blue md:hidden"
             >
               <SidebarIcon className="h-4 w-4" />
             </button>
@@ -824,26 +859,26 @@ export function CleoChatApp() {
         </header>
 
         {/* Main Scroll Area */}
-        <main className="flex flex-1 flex-col overflow-y-auto px-4 md:px-8">
+        <main className="flex flex-1 flex-col overflow-y-auto overscroll-contain px-3.5 sm:px-4 md:px-8">
           {isEmptyChat ? (
-            <div className="mx-auto my-auto flex w-full max-w-[616px] flex-col items-center py-8 text-center">
+            <div className="mx-auto my-auto flex w-full max-w-[616px] flex-col items-center py-4 text-center sm:py-8">
               <CleoMascot size="lg" mood="idle" />
 
-              <h1 className="mt-5 font-display text-[28px] leading-tight font-bold tracking-[-0.5px] text-cleo-ink">
+              <h1 className="mt-3.5 font-display text-[23px] leading-tight font-bold tracking-[-0.5px] text-cleo-ink sm:mt-5 sm:text-[28px]">
                 Ready to explore, {USER_PROFILE.name}?
               </h1>
-              <p className="mt-2 text-[14px] text-cleo-muted">
+              <p className="mt-1.5 text-[13.5px] text-cleo-muted sm:mt-2 sm:text-[14px]">
                 Pick an idea below or tell Cleo your own.
               </p>
 
               {/* 2x2 Starter Prompt Grid */}
-              <div className="mt-8 grid w-full grid-cols-1 gap-4 sm:grid-cols-2">
+              <div className="mt-5 grid w-full grid-cols-1 gap-2.5 sm:mt-8 sm:grid-cols-2 sm:gap-4">
                 {STARTER_PROMPTS.map((starter) => (
                   <button
                     key={starter.id}
                     type="button"
                     onClick={() => void sendMessage(starter.label)}
-                    className="group flex h-[58px] w-full cursor-pointer items-center gap-3 rounded-[14px] border border-cleo-border bg-cleo-surface px-3.5 text-left transition-all hover:border-cleo-blue/50 hover:shadow-[0_4px_14px_-4px_rgba(59,130,246,0.2)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cleo-blue"
+                    className="group flex min-h-[50px] w-full cursor-pointer touch-manipulation items-center gap-3 rounded-[14px] border border-cleo-border bg-cleo-surface px-3 text-left transition-all hover:border-cleo-blue/50 hover:shadow-[0_4px_14px_-4px_rgba(59,130,246,0.2)] active:scale-[0.985] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cleo-blue sm:h-[58px] sm:px-3.5"
                   >
                     <span className="flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-[8px] bg-cleo-tint text-cleo-blue transition-transform duration-150 group-hover:scale-105">
                       <FourPointStarIcon className="h-3.5 w-3.5" />
@@ -857,7 +892,7 @@ export function CleoChatApp() {
             </div>
           ) : (
             <div
-              className="mx-auto flex w-full max-w-[720px] flex-col gap-7 py-8"
+              className="mx-auto flex w-full max-w-[720px] flex-col gap-5 py-5 sm:gap-7 sm:py-8"
               aria-live="polite"
             >
               {activeThread.messages.map((message) => {
@@ -865,7 +900,7 @@ export function CleoChatApp() {
                 if (isUser) {
                   return (
                     <div key={message.id} className="flex justify-end">
-                      <div className="max-w-[80%] rounded-[20px] rounded-br-[6px] bg-cleo-blue-solid px-4 py-3 text-[14.5px] leading-relaxed text-white shadow-[0_2px_8px_-2px_rgba(59,130,246,0.35)]">
+                      <div className="max-w-[88%] rounded-[20px] rounded-br-[6px] bg-cleo-blue-solid px-4 py-3 text-[15px] leading-relaxed text-white shadow-[0_2px_8px_-2px_rgba(59,130,246,0.35)] sm:max-w-[80%] sm:text-[14.5px]">
                         <p className="whitespace-pre-wrap">{message.content}</p>
                       </div>
                     </div>
@@ -873,7 +908,10 @@ export function CleoChatApp() {
                 }
 
                 return (
-                  <div key={message.id} className="flex items-start gap-3.5">
+                  <div
+                    key={message.id}
+                    className="flex items-start gap-2.5 sm:gap-3.5"
+                  >
                     <div className="mt-0.5 shrink-0">
                       <CleoMascot size="sm" mood="idle" />
                     </div>
@@ -914,7 +952,7 @@ export function CleoChatApp() {
         </main>
 
         {/* Bottom Composer */}
-        <footer className="shrink-0 px-4 pt-2 pb-5 md:px-8">
+        <footer className="shrink-0 px-3 pt-2 pb-[max(1rem,env(safe-area-inset-bottom,0px))] sm:px-4 sm:pb-5 md:px-8">
           <div className="mx-auto w-full max-w-[720px]">
             {errorBanner && (
               <div
@@ -944,7 +982,7 @@ export function CleoChatApp() {
                     key={idea}
                     type="button"
                     onClick={() => void sendMessage(idea)}
-                    className="cursor-pointer rounded-full border border-cleo-border bg-cleo-sidebar px-3 py-1.5 text-[12px] font-medium text-cleo-ink transition-colors hover:border-cleo-blue/50 hover:bg-cleo-tint focus-visible:outline-2 focus-visible:outline-cleo-blue"
+                    className="cursor-pointer touch-manipulation rounded-full border border-cleo-border bg-cleo-sidebar px-3 py-1.5 text-[12px] font-medium text-cleo-ink transition-colors hover:border-cleo-blue/50 hover:bg-cleo-tint focus-visible:outline-2 focus-visible:outline-cleo-blue"
                   >
                     {idea}
                   </button>
@@ -955,14 +993,14 @@ export function CleoChatApp() {
             <form
               ref={formRef}
               onSubmit={handleSubmit}
-              className="flex min-h-[56px] items-center gap-2.5 rounded-[28px] border border-cleo-border bg-cleo-surface py-2 pr-2.5 pl-4 transition-all focus-within:border-cleo-blue focus-within:ring-2 focus-within:ring-cleo-blue/15"
+              className="flex min-h-[52px] items-center gap-1.5 rounded-[28px] border border-cleo-border bg-cleo-surface py-2 pr-2 pl-2.5 shadow-[0_4px_16px_-8px_var(--cleo-shadow)] transition-all focus-within:border-cleo-blue focus-within:ring-2 focus-within:ring-cleo-blue/15 sm:min-h-[56px] sm:gap-2.5 sm:pr-2.5 sm:pl-4 sm:shadow-none"
             >
               <button
                 type="button"
                 onClick={() => setShowQuickIdeas((prev) => !prev)}
                 aria-label="More prompt ideas"
                 aria-expanded={showQuickIdeas}
-                className={`flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full text-cleo-muted transition-colors hover:bg-cleo-active hover:text-cleo-ink focus-visible:outline-2 focus-visible:outline-cleo-blue ${
+                className={`flex h-9 w-9 shrink-0 cursor-pointer touch-manipulation items-center justify-center rounded-full text-cleo-muted transition-colors hover:bg-cleo-active hover:text-cleo-ink focus-visible:outline-2 focus-visible:outline-cleo-blue sm:h-8 sm:w-8 ${
                   showQuickIdeas ? "bg-cleo-tint text-cleo-blue" : ""
                 }`}
               >
@@ -982,7 +1020,7 @@ export function CleoChatApp() {
                 maxLength={MAX_MESSAGE_CHARS}
                 placeholder="Once upon a time..."
                 disabled={isSending}
-                className="cleo-composer-textarea bg-transparent py-1 text-[15px] leading-6 text-cleo-ink placeholder:text-cleo-muted focus:outline-none disabled:opacity-60"
+                className="cleo-composer-textarea bg-transparent py-1 text-[16px] leading-6 text-cleo-ink placeholder:text-cleo-muted focus:outline-none disabled:opacity-60 sm:text-[15px]"
               />
 
               <button
@@ -990,7 +1028,7 @@ export function CleoChatApp() {
                 onClick={handleVoiceToggle}
                 aria-label={isListening ? "Stop voice input" : "Voice input"}
                 aria-pressed={isListening}
-                className={`flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full transition-colors focus-visible:outline-2 focus-visible:outline-cleo-blue ${
+                className={`flex h-9 w-9 shrink-0 cursor-pointer touch-manipulation items-center justify-center rounded-full transition-colors focus-visible:outline-2 focus-visible:outline-cleo-blue sm:h-8 sm:w-8 ${
                   isListening
                     ? "bg-cleo-tint text-cleo-blue"
                     : "text-cleo-muted hover:bg-cleo-active hover:text-cleo-ink"
@@ -1003,13 +1041,13 @@ export function CleoChatApp() {
                 type="submit"
                 aria-label="Send message"
                 disabled={isSending || draft.trim().length === 0}
-                className="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full bg-cleo-blue-solid text-white transition-all hover:bg-cleo-blue-solid-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cleo-blue disabled:cursor-not-allowed disabled:opacity-50"
+                className="flex h-9 w-9 shrink-0 cursor-pointer touch-manipulation items-center justify-center rounded-full bg-cleo-blue-solid text-white transition-all hover:bg-cleo-blue-solid-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cleo-blue disabled:cursor-not-allowed disabled:opacity-50"
               >
                 <SendArrowIcon className="h-3.5 w-3.5" />
               </button>
             </form>
 
-            <p className="mt-3 text-center text-[11px] text-cleo-muted">
+            <p className="mt-2 text-center text-[11px] leading-snug text-cleo-muted sm:mt-3">
               Cleo is an AI, and it might make some mistakes, so please check
               important facts!
             </p>

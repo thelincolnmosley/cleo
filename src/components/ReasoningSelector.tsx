@@ -65,14 +65,14 @@ export function ReasoningSelector({ value, onChange }: ReasoningSelectorProps) {
         onClick={handleTriggerClick}
         onKeyDown={handleTriggerKeyDown}
         {...triggerAttrs}
-        className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-2.5 py-1 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cleo-blue aria-expanded:bg-cleo-active ${TRIGGER_TONE_CLASSES[selectedMode.id]}`}
+        className={`inline-flex cursor-pointer touch-manipulation items-center gap-1 rounded-full border px-2 py-1 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cleo-blue aria-expanded:bg-cleo-active sm:gap-1.5 sm:px-2.5 ${TRIGGER_TONE_CLASSES[selectedMode.id]}`}
       >
         <span className="sr-only">Reasoning mode: </span>
         <ReasoningModeIcon
           mode={selectedMode.id}
           className="h-3.5 w-3.5 shrink-0"
         />
-        <span className="font-display text-[13px] leading-5 font-bold">
+        <span className="font-display text-[12px] leading-5 font-bold whitespace-nowrap sm:text-[13px]">
           {selectedMode.label}
         </span>
         <ChevronDownIcon
@@ -87,7 +87,7 @@ export function ReasoningSelector({ value, onChange }: ReasoningSelectorProps) {
         ref={popoverRef}
         id={menuId}
         popover="auto"
-        className={`cleo-menu-popover min-w-[256px] ${
+        className={`cleo-menu-popover min-w-[256px] max-w-[calc(100vw-1.5rem)] ${
           expanded && !supportsNativePopover()
             ? "absolute top-full left-0 z-30 mt-1.5 block"
             : ""
